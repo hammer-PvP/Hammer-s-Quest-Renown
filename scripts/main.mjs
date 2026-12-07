@@ -3,6 +3,8 @@ import {roots,reconcileAccess,synchronizeQuestFolders} from "./services/document
 import {FactionApp} from "./apps/faction-app.mjs";
 import {QuestApp} from "./apps/quest-app.mjs";
 import {ReputationApp} from "./apps/reputation-app.mjs";
+import {RankRedemptionApp} from "./apps/rank-redemption-app.mjs";
+import {installRankRedemptionHooks} from "./services/rank-redemption.mjs";
 import {QuestManagerApp} from "./apps/quest-manager-app.mjs";
 import {QuestLifecycleApp} from "./apps/quest-lifecycle-app.mjs";
 import {installReputationTabs} from "./sheets/reputation-tab.mjs";
@@ -18,6 +20,7 @@ function startQuest(doc=null){ if(!isGM())return;new QuestApp(doc).render(true);
 function startQuestManager(){if(!isGM())return;new QuestManagerApp().render(true);}
 function startQuestLifecycle(doc,mode='giving'){if(!isGM())return;new QuestLifecycleApp(doc,mode).render(true);}
 function startReputation(actor=null){new ReputationApp(actor).render(true);}
+function startRankRewards(actor=null,faction=null){if(!isGM())return;new RankRedemptionApp(actor,faction).render(true);}
 function addDirectoryButtons(app,html){
   if(!isGM())return;
   const root=html?.[0]??html??app?.element;
@@ -81,7 +84,7 @@ function attachItemTooltips(root){
       const rect=link.getBoundingClientRect();
       popup.style.left=`${Math.max(8,Math.min(window.innerWidth-330,rect.left))}px`;
       popup.style.top=`${Math.max(8,Math.min(window.innerHeight-190,rect.bottom+7))}px`;
-    }catch(error){console.debug(`${ID} | Item tooltip unavailable`,error);}
+    }catch{ /* Source Item may be inaccessible; the tooltip is optional. */ }
   });
   root.addEventListener('mouseout',event=>{
     if(current && event.target.closest?.('.hqr-journal a.content-link[data-uuid]')===current && !current.contains(event.relatedTarget))hide();
@@ -116,14 +119,15 @@ Hooks.once('init',()=>{
     hint:"Configure eligible classes and native Journal folder names/colors for this World.",
     icon:"fa-solid fa-sliders",type:HQRModuleSettingsApp,restricted:true
   });
-  console.info(`${ID} | Initializing v0.2.0`);
+  console.info(`${ID} | Initializing v0.3.0`);
 });
 Hooks.once('ready',async()=>{
   if(game.system.id!=="dnd5e"){ui.notifications.warn("Hammer's Quest & Renown is designed for D&D5e 6.x.");return;}
   installReputationTabs();
+  if(isGM())installRankRedemptionHooks();
   installReputationClickHandler();
   game.modules.get(ID).api={openFactions:startFaction,newQuest:()=>startQuest(),editQuest:startQuest,
-    openQuestManager:startQuestManager,openQuestLifecycle:startQuestLifecycle,openReputation:startReputation,openSettings:()=>isGM()&&new HQRModuleSettingsApp().render(true),reconcileAccess};
+    openQuestManager:startQuestManager,openQuestLifecycle:startQuestLifecycle,openReputation:startReputation,openRankRewards:startRankRewards,openSettings:()=>isGM()&&new HQRModuleSettingsApp().render(true),reconcileAccess};
   if(!isGM())return;
   try {const migrated=await migrateReputationSchema();if(!migrated)await synchronizeQuestFolders();await reconcileAccess();}catch(error){report(error,'Initialization failed');}
 });

@@ -472,3 +472,27 @@ section.hqr-journal > section.hqr-personal-quest-state .hqr-status-line .hqr-out
 .hqr-personal-objective-summary strong{color:#e4ca93}
 .hqr-personal-objective-summary ul{list-style:none;margin:5px 0 0;padding-left:0}
 .hqr-personal-objective-summary li{padding:2px 0;overflow-wrap:anywhere}
+
+/* Faction rewards: compact alternative control and GM redemption catalog. */
+.hqr-faction .hqr-benefit-choice{display:flex;flex-direction:row;align-items:center;gap:7px;margin-top:4px;font-size:11px;color:#d5c4a4;font-weight:400}
+.hqr-faction .hqr-benefit-choice input{width:15px;min-height:15px;height:15px;margin:0;flex:0 0 15px}
+.hqr-reputation .hqr-redemption-launch button{align-self:flex-start}
+.hqr-redemption .hqr-redemption-summary{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;color:#e3cca0;font-size:12px}
+.hqr-redemption .hqr-redemption-title{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.hqr-redemption .hqr-redemption-title h3{flex:1}
+.hqr-redemption .hqr-redemption-rank{display:flex;flex-direction:column;gap:8px;border:1px solid rgba(209,176,107,.24);border-radius:5px;padding:11px}
+.hqr-redemption .hqr-redemption-rank h4{color:#e5c58b;font-size:14px;text-transform:none;margin:0}
+.hqr-redemption .hqr-redemption-rank h4 small{font-size:10px;font-weight:400;color:#aaa19b;margin-left:6px}
+.hqr-redemption .hqr-redemption-block{display:flex;flex-direction:column;gap:5px}
+.hqr-redemption .hqr-redemption-reward{display:flex;align-items:center;gap:10px;padding:7px;border:1px solid rgba(209,176,107,.16);border-radius:4px;background:#222023;min-width:0}
+.hqr-redemption .hqr-redemption-reward img{width:34px;height:34px;object-fit:cover;border-radius:3px;flex:0 0 34px}
+.hqr-redemption .hqr-redemption-reward-info{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+.hqr-redemption .hqr-redemption-reward-info strong{font-size:12px;color:#e7ddc9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hqr-redemption .hqr-redemption-reward-info small{font-size:10px;color:#afa69d;overflow-wrap:anywhere}
+.hqr-redemption .hqr-redemption-reward button{padding:4px 8px;min-height:29px}
+.hqr-redemption .hqr-redemption-row-actions{display:flex;flex-wrap:wrap;gap:8px}
+.hqr-redemption .hqr-redemption-pending{border-color:#bb995c}
+.hqr-redemption .hqr-redemption-history summary{cursor:pointer;color:#e2c489}
+.hqr-redemption .hqr-redemption-receipt{display:flex;justify-content:space-between;gap:8px;font-size:11px;padding:7px 0;border-bottom:1px solid rgba(209,176,107,.15)}
+.hqr-redemption .hqr-redemption-receipt span{color:#aaa19b}
+@media(max-width:700px){.hqr-redemption .hqr-redemption-reward{flex-wrap:wrap}.hqr-redemption .hqr-redemption-reward-info{flex-basis:calc(100% - 55px)}}

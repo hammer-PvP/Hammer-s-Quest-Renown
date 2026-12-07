@@ -5,7 +5,7 @@ Manage Quests, Factions, Renown, and rank benefits for **Foundry Virtual Tableto
 ## Features
 
 - **Factions and ranks:** create Faction profiles, configure Renown thresholds, and organize General and Class Specific benefits.
-- **Rank benefit grants:** drag Items, Feats, Features, and Spells into rank benefit blocks; a GM can grant eligible benefits to selected Characters through the Reputation Manager. Previously granted benefits are not duplicated automatically.
+- **Rank reward redemption:** drag Items, Feats, Features, and Spells into rank benefit blocks, configure cumulative or choose-one alternatives, and use the GM-controlled redemption menu to review and grant unlocked rewards. Reaching a rank never grants a reward automatically.
 - **Quests:** create Quests with or without an owner Faction, distribute them to Characters, and record individual Accepted, Completed, or Failed outcomes.
 - **Objectives:** choose shared progress or separate progress for each assigned Character. The GM manages completion; players can view their personal progress in the Quest Journal.
 - **Individual rewards:** customize currency, Item quantities, and Renown for each selected Character during Success Turn-In. Represented Groups may receive separate Renown when explicitly selected.
@@ -93,17 +93,20 @@ For interrupted operations, use the available **Resume** control instead of crea
 
 Create or edit a Faction using **Factions** in the Journal Directory. Each Faction has an image, public description, optional private GM Notes, and editable Renown ranks.
 
-In a rank, add **General** blocks (available to eligible Characters regardless of class) or **Class Specific** blocks (one logical slot per enabled class). **Drag Items from World Items or Compendiums into the appropriate block**, and set quantities. This works for Items, Feats, Features, and Spells that Foundry exposes as Item documents.
+In a rank, add **General** blocks (available to eligible Characters regardless of class) or **Class Specific** blocks (one logical slot per enabled class). **Drag Items from World Items or Compendiums into the appropriate block.** This works for Items, Feats, Features, and Spells that Foundry exposes as Item documents. Each block supports **Choose one reward (alternatives)**; leave it unchecked for cumulative, independently claimable rewards. Older blocks remain cumulative. A Faction is not required to have an alternative suitable for every class.
 
 To configure class eligibility, open **Game Settings → Configure Settings → Module Settings → Hammer's Quest & Renown → Open Settings**. Select permitted **Class Sources**, then **Enabled Classes**. The same logical class from multiple authorized sources shares one slot. Disabling a source hides unavailable slots but does not erase previously saved benefit definitions.
 
-To actually grant benefits:
+To redeem rank rewards:
 
-1. Open **Renown** (Reputation Manager).
-2. Select the recipient Character(s) and the target Faction.
-3. Choose **Grant Eligible Rank Benefits** and confirm.
+1. Open **Renown** (Reputation Manager), then **Open Reward Redemption**.
+2. Select the player-owned **Character** and **Faction**. The GM sees the current Renown, attained ranks, all configured rewards for those ranks, class restrictions, available alternatives and previously claimed rewards.
+3. Open an Item's details when needed, discuss the options with the player, and select **Redeem** for one eligible reward.
+4. Confirm the delivery. When a Feature or Feat uses native D&D5e Advancements, complete the system's own selection flow before the reward is recorded. If delivery is interrupted, return to this window and use **Resume Delivery**. If the native flow was canceled, close that window before choosing **Clear Pending Claim**.
 
-Only benefits for ranks the Character has already reached are eligible. Class Specific benefits require an eligible class on that Character. Each granted Item carries an internal provenance reference so that repeating the action does not issue the same benefit twice. **Grants are explicit GM actions.** The module does **not** automatically grant on rank change, revoke an Item when Renown decreases, or delete benefits the Character has already used.
+An Item already on a Character's sheet is shown as **Already Owned** rather than silently duplicated. The catalog distinguishes rewards already claimed, alternatives consumed by a previous choice, rewards for other classes and missing Item sources. A permanent claim receipt continues to prevent repeat redemption even if the granted Item is subsequently removed. Grant history from v0.2.0 Items with HQR provenance is also respected as long as those Items remain on the Character.
+
+**Reaching a rank only unlocks eligibility.** There is no automatic reward, pop-up or required Quartermaster NPC. The GM decides when to open the menu in the story. No Item is automatically revoked when Renown decreases. The HQR receipt remains separate from native D&D5e Renown Items and does not synchronize with native Faction Actors.
 
 ## Managing Quest definitions
 
@@ -142,7 +145,8 @@ Back up the World before updating or importing a library. Avoid triggering the s
 | Character missing from Quest Giving | Character Actor must have explicit Owner permission granted to a non-GM User. |
 | Turn-In unavailable | Quest must be Available for success; reopen a Finished Quest when necessary. |
 | Group not credited | Explicitly select the represented Group and enable that Renown row for Groups. |
-| Rank benefit not granted | Verify Renown threshold, Actor class, enabled Class Sources, and accessible Item source; then grant from the Reputation Manager. |
+| Rank reward unavailable | Check the Character's Renown record and rank, enabled Class Sources, class, previous claims, already owned Items, and Item source in **Reward Redemption**. |
+| An Advancement was closed before completion | Reopen Reward Redemption to resume or clear the pending claim. Do not manually duplicate the reward. |
 | Failure penalty refuses an Item | Character needs one unambiguous Item stack matching the source name/type with sufficient quantity. |
 | Undo Success refuses a correction | Restore missing coins or original, unequipped reward Items in their awarded quantities. |
 | A transaction was interrupted | Resume the frozen operation; do not issue the same award again as a new operation. |

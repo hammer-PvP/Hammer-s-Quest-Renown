@@ -24,6 +24,7 @@ export function normalizeFactionRanks(rows=DEFAULT_RANKS){
         id:bid,
         type:b.type,
         items:Array.isArray(b.items)?b.items:[],
+        choiceMode:b.choiceMode==="one"?"one":"all",
         classes:b.classes && typeof b.classes==="object" && !Array.isArray(b.classes)?b.classes:{}
       };
     });
@@ -48,5 +49,5 @@ export async function migrateFactionRankBenefits(){
 
 export function newBenefitBlock(type){
   if(!BENEFIT_TYPES.includes(type))throw new Error("Unsupported benefit block type.");
-  return {id:newId(),type,items:[],classes:{}};
+  return {id:newId(),type,items:[],classes:{},choiceMode:"all"};
 }

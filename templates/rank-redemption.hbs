@@ -1,0 +1,77 @@
+<div class="hqr-shell">
+  <header class="hqr-banner">
+    <img class="hqr-banner-identity" src="modules/hammer-s-quest-renown/assets/book-feather.svg" alt="">
+    <div><h2>Rank Reward Redemption</h2><p>GM-controlled faction rewards · Nothing is granted automatically</p></div>
+    <span class="hqr-pill">GM Access</span>
+  </header>
+  <div class="hqr-scroll hqr-redemption-scroll">
+    <div class="hqr-panel">
+      <h3><i class="fa-solid fa-user-check"></i> Choose Recipient &amp; Faction</h3>
+      <div class="hqr-two">
+        <label>Character<select name="redeemActor" {{#unless hasCharacters}}disabled{{/unless}}>
+          {{#each characters}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}} ({{owners}})</option>{{/each}}
+        </select></label>
+        <label>Faction<select name="redeemFaction" {{#unless hasFactions}}disabled{{/unless}}>
+          {{#each factions}}<option value="{{uuid}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
+        </select></label>
+      </div>
+      {{#unless hasCharacters}}<p class="hqr-hint">No player-owned Character is available.</p>{{/unless}}
+      {{#unless hasFactions}}<p class="hqr-hint">Create a Faction in Faction Manager first.</p>{{/unless}}
+      {{#if hasSelection}}
+      <div class="hqr-redemption-summary">
+        <span><strong>Renown: {{catalog.renown}}</strong> · Rank: {{catalog.rank}}</span>
+        <span>{{catalog.available}} reward(s) available</span>
+      </div>
+      {{#unless catalog.knownFaction}}<p class="hqr-hint">No reputation record with this Faction yet. The GM may establish one in Reputation Manager.</p>{{/unless}}
+      {{/if}}
+    </div>
+    {{#if pending}}
+      <div class="hqr-panel hqr-redemption-pending">
+        <h3><i class="fa-solid fa-hourglass-half"></i> Pending Reward</h3>
+        <p><strong>{{pending.sourceName}}</strong> · {{pending.factionName}}</p>
+        <p class="hqr-hint">An earlier delivery has not been recorded as completed. Finish the native Advancement choices or resume this claim. New claims are locked until it is resolved.</p>
+        <div class="hqr-redemption-row-actions">
+          <button type="button" class="hqr-primary" data-action="resume-redemption" {{#if pending.nativeOpen}}disabled{{/if}}>Resume Delivery</button>
+          <button type="button" data-action="cancel-redemption" {{#if pending.nativeOpen}}disabled{{/if}}>Clear Pending Claim</button>
+        </div>
+      </div>
+    {{/if}}
+    {{#if hasSelection}}
+      <div class="hqr-panel">
+        <div class="hqr-redemption-title"><h3><i class="fa-solid fa-gift"></i> Unlocked Rank Rewards</h3><button type="button" data-action="refresh-rewards" title="Refresh rewards"><i class="fa-solid fa-rotate"></i> Refresh</button></div>
+        <p class="hqr-hint">Review the rewards with the player. Class requirements and previous claims determine what can be redeemed.</p>
+        {{#each catalog.ranks}}
+          <section class="hqr-redemption-rank">
+            <h4>{{name}} <small>Renown {{min}}+</small></h4>
+            {{#each blocks}}
+              <div class="hqr-redemption-block">
+                <p class="hqr-hint">{{#if isChoice}}Choose one reward{{else}}Cumulative rewards{{/if}} · {{#if isGeneral}}General{{else}}Class Specific{{/if}}</p>
+                {{#each rewards}}
+                  <div class="hqr-redemption-reward">
+                    <img src="{{img}}" alt="">
+                    <div class="hqr-redemption-reward-info">
+                      <strong>{{name}}</strong>
+                      <small>{{className}} · {{status}}{{#if showQuantity}} · Qty {{quantity}}{{/if}}</small>
+                    </div>
+                    <button type="button" data-action="view-reward" data-uuid="{{sourceUuid}}" title="View source Item" {{#if missing}}disabled{{/if}}><i class="fa-solid fa-book-open"></i></button>
+                    <button type="button" data-action="redeem-reward" data-key="{{key}}" {{#unless canClaim}}disabled{{/unless}} {{#if ../../../pending}}disabled{{/if}} title="Redeem this reward">Redeem</button>
+                  </div>
+                {{/each}}
+              </div>
+            {{/each}}
+          </section>
+        {{else}}
+          <p class="hqr-hint">There are no configured benefits at the Character's current Renown rank.</p>
+        {{/each}}
+      </div>
+      {{#if history.length}}
+        <details class="hqr-panel hqr-redemption-history">
+          <summary><i class="fa-solid fa-clock-rotate-left"></i> Previously Claimed Rewards</summary>
+          {{#each history}}
+          <div class="hqr-redemption-receipt"><strong>{{sourceName}}</strong><span>{{rankName}} · {{at}}</span></div>
+          {{/each}}
+        </details>
+      {{/if}}
+    {{/if}}
+  </div>
+</div>

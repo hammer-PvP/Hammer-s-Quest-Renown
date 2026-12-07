@@ -54,6 +54,14 @@
       {{/if}}
     {{/if}}
 
+    {{#if gm}}
+      <div class="hqr-panel hqr-redemption-launch">
+        <h3><i class="fa-solid fa-gift"></i> Faction Rank Rewards</h3>
+        <p class="hqr-hint">At the appropriate moment, choose a Character and Faction to review eligible rewards, alternatives and past claims. Nothing is granted merely by reaching a rank.</p>
+        <button type="button" data-action="open-redemption" class="hqr-primary"><i class="fa-solid fa-gift"></i> Open Reward Redemption</button>
+      </div>
+    {{/if}}
+
     <details class="hqr-panel hqr-inspection-panel">
       <summary><span><i class="fa-solid fa-shield"></i> Known Factions <span class="hqr-count">({{balanceCount}})</span></span><span class="hqr-summary-arrow">▾</span></summary>
       <p class="hqr-hint">Inspecting: <strong>{{inspectedActorName}}</strong>. Use View beside a recipient to inspect another Actor; this does not change the recipient selection.</p>
@@ -78,7 +86,7 @@
             <div class="hqr-batch-preview-list" data-preview-list aria-live="polite"><p class="hqr-hint">Select recipients to preview their new balances.</p></div>
           </div>
           <button type="button" class="hqr-primary" data-action="apply" disabled>Record Adjustment</button>
-          <div class="hqr-panel"><h4>Rank Benefits</h4><p class="hqr-hint">Select Characters above, choose a Faction, and grant eligible Items, Feats, Features or Spells for all attained ranks. Previously granted benefits are not duplicated; nothing is revoked automatically.</p><button type="button" data-action="grant-rank"><i class="fa-solid fa-award"></i> Grant Eligible Rank Benefits</button></div>
+
         </div>
       {{/unless}}
     {{/if}}

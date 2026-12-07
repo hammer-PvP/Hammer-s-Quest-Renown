@@ -28,6 +28,7 @@
           </div>
           <div class="hqr-rank-benefits">
             <h4>Rank Benefits</h4>
+            <p class="hqr-hint">Alternatives are optional. Not every class needs an equivalent reward.</p>
             <div class="hqr-block-list">
               {{#each benefits}}
               <div class="hqr-benefit-block" data-benefit-id="{{id}}" data-benefit-type="{{type}}">
@@ -50,6 +51,7 @@
                   </div>
                   <p class="hqr-hint">Class-specific sources grant only when the Character has an eligible class.</p>
                 {{/if}}
+                <label class="hqr-benefit-choice"><input type="checkbox" data-field="choose-one" {{#if isChoice}}checked{{/if}}><span>Choose one reward (alternatives)</span></label>
               </div>
               {{/each}}
             </div>
@@ -62,7 +64,7 @@
         {{/each}}
       </div>
       <button type="button" class="hqr-quiet" data-action="add-rank"><i class="fa-solid fa-plus"></i> Add Rank</button>
-      <p class="hqr-hint">Benefits are granted on GM request in Reputation Manager. Empty slots are allowed. Granted Items carry traceable Faction and Rank provenance.</p>
+      <p class="hqr-hint">Reaching a rank unlocks rewards only. The GM delivers them through Reward Redemption in Reputation Manager.</p>
     </div>
     <div class="hqr-panel hqr-private"><h3><i class="fa-solid fa-lock"></i> GM Only</h3><label>Private Notes<textarea name="notes" rows="7" placeholder="Secrets, plots, key NPCs, contingencies...">{{notes}}</textarea></label><p class="hqr-hint">This text is stored only on a private JournalEntryPage, never in public Journal flags.</p></div>
   </div>

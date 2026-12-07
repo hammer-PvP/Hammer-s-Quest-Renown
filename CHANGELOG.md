@@ -1,5 +1,14 @@
 # Hammer's Quest & Renown — Release Notes
 
+## 0.3.0
+
+- Add a GM-controlled **Rank Reward Redemption** menu with Character/Faction selection and a full catalog of unlocked rewards, class restrictions, previously claimed choices, and Item details.
+- Add a compact **Choose one reward** option to General and Class Specific blocks. Existing rank benefits remain cumulative by default; one-of-many groups lock after a reward is claimed.
+- Replace the former bulk **Grant Eligible Rank Benefits** action with explicit one-at-a-time redemption and GM confirmation, without automatic grants or NPC integration.
+- Record permanent redemption receipts on Character Actors. Preserve provenance of previously issued HQR Items and prevent duplicate claims after Item deletion.
+- Integrate D&D5e native Advancement Manager for rewards requiring class/ability/proficiency/Item choices; only record the claim after the native flow completes. Support recovery and cancellation of incomplete attempts.
+- Keep Quests, Renown ledgers, Faction and Class Source settings, imported libraries, and existing Actor histories intact.
+
 ## 0.2.0
 
 - Add manual rank benefit grants from General and Class Specific blocks with Item drag-and-drop, per-Character class eligibility and duplicate-grant protection.

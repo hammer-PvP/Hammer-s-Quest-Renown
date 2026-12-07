@@ -32,6 +32,13 @@ function classSlotsNode(classes){
   for(const cls of classes)list.append(slotNode(cls));
   return list;
 }
+function choiceNode(block){
+  const label=document.createElement('label');label.className='hqr-benefit-choice';
+  const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.dataset.field='choose-one';
+  checkbox.checked=block.choiceMode==='one';
+  const text=document.createElement('span');text.textContent='Choose one reward (alternatives)';
+  label.append(checkbox,text);return label;
+}
 function benefitNode(block,classes=[]){
   const general=block.type==='general';
   const node=document.createElement('div');node.className='hqr-benefit-block';
@@ -42,6 +49,7 @@ function benefitNode(block,classes=[]){
     drop.innerHTML='<span class="hqr-hint">Drop Items, Feats, Features or Spells</span><div class="hqr-benefit-sources"></div>';
     node.append(drop);
   }else node.append(classSlotsNode(classes));
+  node.append(choiceNode(block));
   return node;
 }
 /** Keep a newly created block in view *within* the internal scrolling pane,
@@ -74,7 +82,7 @@ export class FactionApp extends HandlebarsApplicationMixin(ApplicationV2) {
       isEdit:!!this.doc,docId:this.doc?.id??"",name:this.doc?.name??"",
       description:this.doc?.getFlag(ID,"description")??"",image:this.doc?.getFlag(ID,"image")??"",
       notes:this.doc?getGMNotes(this.doc):"",
-      ranks:this.ranks.map((r,i)=>({...r,index:i,benefits:(r.benefits??[]).map(b=>({...b,isGeneral:b.type==="general",isClassSpecific:b.type==="classSpecific",slots:this.enabledClasses}))})),
+      ranks:this.ranks.map((r,i)=>({...r,index:i,benefits:(r.benefits??[]).map(b=>({...b,isGeneral:b.type==="general",isClassSpecific:b.type==="classSpecific",isChoice:b.choiceMode==="one",slots:this.enabledClasses}))})),
       factions:factions().map(f=>({id:f.id,name:f.name,selected:f===this.doc}))
     };
   }
@@ -85,7 +93,8 @@ export class FactionApp extends HandlebarsApplicationMixin(ApplicationV2) {
       const previous=this.ranks.find(r=>r.id===id);
       const blocks=Array.from(card.querySelectorAll(".hqr-benefit-block")).map(row=>{
         const match=previous?.benefits?.find(b=>b.id===row.dataset.benefitId);
-        return match??{id:row.dataset.benefitId,type:row.dataset.benefitType,items:[],classes:{}};
+        return {...(match??{id:row.dataset.benefitId,type:row.dataset.benefitType,items:[],classes:{}}),
+          choiceMode:row.querySelector('[data-field="choose-one"]')?.checked?"one":"all"};
       });
       return {...(previous??{}),id,name:card.querySelector('[data-field="rank-name"]').value,
         min:Number(card.querySelector('[data-field="rank-min"]').value),benefits:blocks};
