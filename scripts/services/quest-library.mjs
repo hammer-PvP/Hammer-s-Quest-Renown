@@ -1,10 +1,11 @@
 import {ID,assertGM,CLONE,factions,quests} from '../constants.mjs';
+import {factionRanks,benefitKind} from './rank-benefits.mjs';
 import {saveQuest,saveFaction,getGMNotes,validateManagedFolderNames,applyManagedFolderSettings} from './documents.mjs';
 import {getFolderNames,getFolderColors,saveFolderNames,saveFolderColors} from './folder-settings.mjs';
 import {getSavedClassCatalog,getSavedClassSources,discoverClasses,getClassCatalogOptions,saveClassCatalog} from './class-catalog.mjs';
 
 const FORMAT='hammer-s-quest-renown-library';
-const VERSION=1;
+const VERSION=2;
 const makeId=()=>foundry.utils.randomID();
 const own=(value)=>String(value??'').trim();
 
@@ -28,11 +29,12 @@ export async function exportQuestLibrary(){
   assertGM();
   const factionRows=factions().map(doc=>({key:doc.uuid,name:doc.name,
     description:doc.getFlag(ID,'description')??'',image:doc.getFlag(ID,'image')??'',
-    notes:getGMNotes(doc),ranks:CLONE(doc.getFlag(ID,'ranks')??[])}));
+    notes:getGMNotes(doc),ranks:factionRanks(doc)}));
   const questRows=quests().map(doc=>{
     const d=doc.flags[ID];
     return {key:doc.uuid,name:doc.name,notes:getGMNotes(doc),
-      factionKey:d.factionUuid??null,flavor:d.flavor??'',objectiveTracking:d.objectiveTracking??'global',
+      factionKey:d.factionUuid??null,flavor:d.flavor??'',image:d.image??'',levelMin:d.levelMin??null,levelMax:d.levelMax??null,
+      tags:CLONE(d.tags??[]),currencyHidden:!!d.currencyHidden,definitionVersion:d.definitionVersion??null,objectiveTracking:d.objectiveTracking??'global',
       objectives:(d.objectives??[]).map(o=>({id:o.id??makeId(),text:o.text,done:false})),
       currency:CLONE(d.currency??{}),items:CLONE(d.items??[]),
       renownRewards:(d.renownRewards??[]).map(r=>({...r,factionKey:r.factionUuid})),
@@ -42,8 +44,8 @@ export async function exportQuestLibrary(){
   });
   const required=new Set();
   for(const f of factionRows)for(const rank of f.ranks)for(const block of rank.benefits??[]){
-    for(const item of block.items??[])if(item.uuid)required.add(item.uuid);
-    for(const items of Object.values(block.classes??{}))for(const item of Array.isArray(items)?items:[])if(item.uuid)required.add(item.uuid);
+    for(const item of block.items??[])if(item.uuid&&benefitKind(item)==='item')required.add(item.uuid);
+    for(const items of Object.values(block.classes??{}))for(const item of Array.isArray(items)?items:[])if(item.uuid&&benefitKind(item)==='item')required.add(item.uuid);
   }
   for(const q of questRows)for(const item of [...q.items,...q.failureItems])if(item.uuid)required.add(item.uuid);
   const sourceItems=[];
@@ -53,7 +55,7 @@ export async function exportQuestLibrary(){
     const data=item.toObject();delete data._id;delete data._stats;delete data.folder;
     if(data.flags?.[ID]){
       for(const key of ['rewardKey','rankGrantKey','rankFactionUuid','rankId','rankBlockId',
-        'failureDebitKeys','failureRestoredKeys','sourceUuid'])delete data.flags[ID][key];
+        'rankRedemptionKey','failureDebitKeys','failureRestoredKeys','sourceUuid'])delete data.flags[ID][key];
     }
     sourceItems.push({uuid,data});
   }
@@ -64,7 +66,7 @@ export async function exportQuestLibrary(){
 }
 
 function validate(data){
-  if(data?.format!==FORMAT||data.version!==VERSION||!Array.isArray(data.factions)||!Array.isArray(data.quests))
+  if(data?.format!==FORMAT||![1,VERSION].includes(data.version)||!Array.isArray(data.factions)||!Array.isArray(data.quests))
     throw new Error('This file is not a supported Quest & Renown library.');
   if(data.factions.length>1000||data.quests.length>5000||(data.sourceItems??[]).length>10000)throw new Error('Library is too large.');
   const validKeys=new Set();
@@ -119,7 +121,7 @@ export async function importQuestLibrary(payload,{applySettings=false}={}){
     }
     itemSources.set(row.uuid,source.uuid);
   }
-  const mapItem=item=>({...item,uuid:itemSources.get(item.uuid)??item.uuid});
+  const mapItem=item=>item.uuid?{...item,uuid:itemSources.get(item.uuid)??item.uuid}:{...item};
   for(const row of data.factions){
     const originId=importPrefix+row.key;
     let doc=factions().find(f=>f.getFlag(ID,'importOrigin')===originId);
@@ -139,7 +141,8 @@ export async function importQuestLibrary(payload,{applySettings=false}={}){
     const originId=importPrefix+row.key;
     if(quests().some(q=>q.getFlag(ID,'importOrigin')===originId))continue;
     const resolveKey=key=>key?records.get(key)??null:null;
-    const values={name:row.name,notes:row.notes,flavor:row.flavor,factionUuid:resolveKey(row.factionKey),
+    const values={name:row.name,notes:row.notes,flavor:row.flavor,image:row.image,levelMin:row.levelMin,levelMax:row.levelMax,
+      tags:row.tags,currencyHidden:row.currencyHidden,factionUuid:resolveKey(row.factionKey),
       objectiveTracking:row.objectiveTracking==='individual'?'individual':'global',
       objectives:row.objectives.map(o=>({...o,id:makeId(),done:false})),
       currency:row.currency,items:row.items.map(mapItem),

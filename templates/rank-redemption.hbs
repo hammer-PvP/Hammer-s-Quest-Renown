@@ -1,77 +1,44 @@
 <div class="hqr-shell">
-  <header class="hqr-banner">
-    <img class="hqr-banner-identity" src="modules/hammer-s-quest-renown/assets/book-feather.svg" alt="">
-    <div><h2>Rank Reward Redemption</h2><p>GM-controlled faction rewards · Nothing is granted automatically</p></div>
-    <span class="hqr-pill">GM Access</span>
-  </header>
-  <div class="hqr-scroll hqr-redemption-scroll">
-    <div class="hqr-panel">
-      <h3><i class="fa-solid fa-user-check"></i> Choose Recipient &amp; Faction</h3>
-      <div class="hqr-two">
-        <label>Character<select name="redeemActor" {{#unless hasCharacters}}disabled{{/unless}}>
-          {{#each characters}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}} ({{owners}})</option>{{/each}}
-        </select></label>
-        <label>Faction<select name="redeemFaction" {{#unless hasFactions}}disabled{{/unless}}>
-          {{#each factions}}<option value="{{uuid}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
-        </select></label>
-      </div>
-      {{#unless hasCharacters}}<p class="hqr-hint">No player-owned Character is available.</p>{{/unless}}
-      {{#unless hasFactions}}<p class="hqr-hint">Create a Faction in Faction Manager first.</p>{{/unless}}
-      {{#if hasSelection}}
-      <div class="hqr-redemption-summary">
-        <span><strong>Renown: {{catalog.renown}}</strong> · Rank: {{catalog.rank}}</span>
-        <span>{{catalog.available}} reward(s) available</span>
-      </div>
-      {{#unless catalog.knownFaction}}<p class="hqr-hint">No reputation record with this Faction yet. The GM may establish one in Reputation Manager.</p>{{/unless}}
-      {{/if}}
+<header class="hqr-banner"><i class="fa-solid fa-warehouse"></i><div><h2>Quartermaster</h2><p>Grant rank benefits when the story gets there. Only you see this window.</p></div><button type="button" data-action="refresh-rewards" title="Refresh"><i class="fa-solid fa-rotate"></i></button></header>
+<div class="hqr-split">
+  <aside class="hqr-side" aria-label="Pending rewards">
+    <h3>Pending rewards</h3>
+    {{#each characters}}
+    <div class="hqr-side-actor {{#if selected}}is-active{{/if}}">
+      <button type="button" data-select-actor="{{id}}" title="{{owners}}"><strong>{{name}}{{#if attention}} <span class="hqr-asterisk" title="Something left this sheet: review it">*</span>{{/if}}</strong>{{#if total}}<span class="hqr-count-badge">{{total}}</span>{{/if}}</button>
+      {{#each rows}}<button type="button" class="hqr-side-faction {{#if selected}}is-active{{/if}}" data-select-actor="{{actorId}}" data-select-faction="{{factionUuid}}"><span>{{factionName}}</span><small>{{rank}} · {{count}}</small></button>{{/each}}
     </div>
+    {{else}}<p class="hqr-hint">No player-owned Character is available.</p>{{/each}}
+  </aside>
+  <div class="hqr-scroll hqr-redemption-scroll">
+    {{#if notices.length}}
+    <div class="hqr-panel hqr-loss-panel"><h3><span class="hqr-asterisk">*</span> Lost with the rank</h3>
+      {{#each notices}}<div class="hqr-redemption-receipt"><strong>{{name}}</strong><span>{{factionName}} · {{rankName}} · {{outcomeLabel}} · {{at}}</span></div>{{/each}}
+      <button type="button" class="hqr-quiet" data-action="dismiss-notices"><i class="fa-solid fa-check"></i> Mark as Seen</button></div>
+    {{/if}}
+    {{#if waiting.length}}
+    <div class="hqr-panel hqr-loss-panel"><h3><span class="hqr-asterisk">*</span> Waiting for your confirmation</h3>
+      <p class="hqr-hint">These came with Advancement choices. Removing them opens the native D&amp;D5e window that undoes the choices.</p>
+      {{#each waiting}}<div class="hqr-redemption-reward"><div class="hqr-redemption-reward-info"><strong>{{name}}</strong><small>{{factionName}} · {{rankName}}</small></div><button type="button" data-action="keep-reward" data-receipt-id="{{id}}">Keep It</button><button type="button" class="hqr-danger-action" data-action="confirm-removal" data-receipt-id="{{id}}">Remove</button></div>{{/each}}</div>
+    {{/if}}
     {{#if pending}}
-      <div class="hqr-panel hqr-redemption-pending">
-        <h3><i class="fa-solid fa-hourglass-half"></i> Pending Reward</h3>
-        <p><strong>{{pending.sourceName}}</strong> · {{pending.factionName}}</p>
-        <p class="hqr-hint">An earlier delivery has not been recorded as completed. Finish the native Advancement choices or resume this claim. New claims are locked until it is resolved.</p>
-        <div class="hqr-redemption-row-actions">
-          <button type="button" class="hqr-primary" data-action="resume-redemption" {{#if pending.nativeOpen}}disabled{{/if}}>Resume Delivery</button>
-          <button type="button" data-action="cancel-redemption" {{#if pending.nativeOpen}}disabled{{/if}}>Clear Pending Claim</button>
-        </div>
-      </div>
+    <div class="hqr-panel hqr-redemption-pending"><h3><i class="fa-solid fa-hourglass-half"></i> Unfinished delivery</h3>
+      <p><strong>{{pending.sourceName}}</strong> · {{pending.factionName}}</p>
+      <p class="hqr-hint">Finish the native Advancement choices or resume this delivery. New rewards wait until it is resolved.</p>
+      <div class="hqr-redemption-row-actions"><button type="button" class="hqr-primary" data-action="resume-redemption" {{#if pending.nativeOpen}}disabled{{/if}}>Resume Delivery</button><button type="button" data-action="cancel-redemption" {{#if pending.nativeOpen}}disabled{{/if}}>Clear Pending Claim</button></div></div>
     {{/if}}
     {{#if hasSelection}}
-      <div class="hqr-panel">
-        <div class="hqr-redemption-title"><h3><i class="fa-solid fa-gift"></i> Unlocked Rank Rewards</h3><button type="button" data-action="refresh-rewards" title="Refresh rewards"><i class="fa-solid fa-rotate"></i> Refresh</button></div>
-        <p class="hqr-hint">Review the rewards with the player. Class requirements and previous claims determine what can be redeemed.</p>
-        {{#each catalog.ranks}}
-          <section class="hqr-redemption-rank">
-            <h4>{{name}} <small>Renown {{min}}+</small></h4>
-            {{#each blocks}}
-              <div class="hqr-redemption-block">
-                <p class="hqr-hint">{{#if isChoice}}Choose one reward{{else}}Cumulative rewards{{/if}} · {{#if isGeneral}}General{{else}}Class Specific{{/if}}</p>
-                {{#each rewards}}
-                  <div class="hqr-redemption-reward">
-                    <img src="{{img}}" alt="">
-                    <div class="hqr-redemption-reward-info">
-                      <strong>{{name}}</strong>
-                      <small>{{className}} · {{status}}{{#if showQuantity}} · Qty {{quantity}}{{/if}}</small>
-                    </div>
-                    <button type="button" data-action="view-reward" data-uuid="{{sourceUuid}}" title="View source Item" {{#if missing}}disabled{{/if}}><i class="fa-solid fa-book-open"></i></button>
-                    <button type="button" data-action="redeem-reward" data-key="{{key}}" {{#unless canClaim}}disabled{{/unless}} {{#if ../../../pending}}disabled{{/if}} title="Redeem this reward">Redeem</button>
-                  </div>
-                {{/each}}
-              </div>
-            {{/each}}
-          </section>
-        {{else}}
-          <p class="hqr-hint">There are no configured benefits at the Character's current Renown rank.</p>
-        {{/each}}
-      </div>
-      {{#if history.length}}
-        <details class="hqr-panel hqr-redemption-history">
-          <summary><i class="fa-solid fa-clock-rotate-left"></i> Previously Claimed Rewards</summary>
-          {{#each history}}
-          <div class="hqr-redemption-receipt"><strong>{{sourceName}}</strong><span>{{rankName}} · {{at}}</span></div>
-          {{/each}}
-        </details>
-      {{/if}}
-    {{/if}}
+    <div class="hqr-panel hqr-redemption-summary"><div><strong>{{characterName}}</strong><small>{{#if catalog.knownFaction}}{{catalog.rank}} · Renown {{catalog.renown}}{{else}}No Renown with this Faction yet{{/if}}</small></div>
+      <select name="redeemFaction" aria-label="Faction">{{#each factions}}<option value="{{uuid}}" {{#if selected}}selected{{/if}}>{{name}}{{#unless known}} (unknown){{/unless}}</option>{{/each}}</select></div>
+    <div class="hqr-panel"><h3>Available now</h3>
+      {{#each available}}<div class="hqr-redemption-reward"><img src="{{img}}" alt=""><div class="hqr-redemption-reward-info"><strong>{{name}}{{#if hidden}} <em>Hidden</em>{{/if}}</strong><small>{{rankName}} · {{kindLabel}} · {{className}}{{#if showQuantity}} · Qty {{quantity}}{{/if}}{{#if detail}} · {{detail}}{{/if}}{{#if isChoice}} · Choose one{{/if}}</small></div>{{#if isItem}}<button type="button" data-action="view-reward" data-uuid="{{sourceUuid}}" title="Open source Item"><i class="fa-solid fa-book-open"></i></button>{{/if}}<button type="button" class="hqr-primary" data-action="redeem-reward" data-key="{{key}}" {{#if ../locked}}disabled{{/if}}>Grant</button></div>
+      {{else}}<p class="hqr-hint">Nothing to grant from {{factionName}} right now.</p>{{/each}}</div>
+    {{#if claimed.length}}<div class="hqr-panel"><h3>Already claimed</h3>
+      {{#each claimed}}<div class="hqr-redemption-reward"><img src="{{img}}" alt=""><div class="hqr-redemption-reward-info"><strong>{{name}}</strong><small>{{rankName}}{{#if kindLabel}} · {{kindLabel}}{{/if}}{{#if detail}} · {{detail}}{{/if}}{{#if at}} · {{at}}{{/if}}</small></div>{{#if removable}}<label class="hqr-inline-check"><input type="checkbox" data-field="leaves" data-receipt-id="{{receiptId}}" {{#if leaves}}checked{{/if}}>Remove on rank loss</label>{{/if}}</div>{{/each}}</div>{{/if}}
+    {{#if unavailable.length}}<details class="hqr-panel"><summary>Not available ({{unavailable.length}})</summary>
+      {{#each unavailable}}<div class="hqr-redemption-reward is-dim"><img src="{{img}}" alt=""><div class="hqr-redemption-reward-info"><strong>{{name}}</strong><small>{{rankName}} · {{kindLabel}} · {{className}}</small></div><span class="hqr-pill">{{status}}</span></div>{{/each}}</details>{{/if}}
+    {{#if revoked.length}}<details class="hqr-panel hqr-redemption-history"><summary>Withdrawn before ({{revoked.length}})</summary>{{#each revoked}}<div class="hqr-redemption-receipt"><strong>{{name}}</strong><span>{{rankName}} · {{reason}} · {{at}}</span></div>{{/each}}</details>{{/if}}
+    {{else}}<div class="hqr-panel"><p class="hqr-hint">{{#unless hasFactions}}Create a Faction first.{{else}}A Character needs a player as Owner to receive rewards.{{/unless}}</p></div>{{/if}}
   </div>
+</div>
 </div>

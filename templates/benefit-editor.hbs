@@ -1,0 +1,27 @@
+<div class="hqr-shell">
+<div class="hqr-scroll">
+  <div class="hqr-benefit-title"><button type="button" class="hqr-image-button" data-action="pick-image" title="Choose an icon"><img src="{{img}}" alt="Icon"></button>
+    <label>{{kindLabel}} name<input name="name" type="text" value="{{name}}" placeholder="{{#if isBonus}}Blessing of the Black Iron Shield{{else}}{{#if isCurrency}}Monthly stipend{{else}}Safe house in every port{{/if}}{{/if}}"></label></div>
+  {{#if isBonus}}
+  <div class="hqr-panel"><h3>What it changes</h3>
+    {{#each changes}}<div class="hqr-change-row" data-index="{{index}}">
+      <select data-field="preset" aria-label="Target">{{#each presets}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}<option value="" {{#if custom}}selected{{/if}}>Custom key…</option></select>
+      <select data-field="type" aria-label="Mode">{{#each modes}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+      <input type="text" data-field="value" value="{{value}}" placeholder="+1" aria-label="Value">
+      <button type="button" data-action="remove-change" title="Remove change"><i class="fa-solid fa-trash"></i></button>
+      <input type="{{#if custom}}text{{else}}hidden{{/if}}" class="hqr-change-key" data-field="key" value="{{key}}" placeholder="system.attributes.senses.darkvision" aria-label="Custom key">
+    </div>{{/each}}
+    <button type="button" class="hqr-quiet" data-action="add-change"><i class="fa-solid fa-plus"></i> Add Change</button>
+  </div>
+  <div class="hqr-panel"><h3>Duration</h3>
+    <div class="hqr-two"><label>Lasts<input name="durationValue" type="number" min="0" step="1" value="{{durationValue}}" placeholder="Permanent"></label>
+    <label>In-game time<select name="durationUnits">{{#each units}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{id}}</option>{{/each}}</select></label></div>
+    <p class="hqr-hint">Leave empty for a permanent Bonus. The time is counted by the World clock.</p>
+  </div>
+  <label>Description<textarea name="description" rows="3" placeholder="Shown on the Active Effect">{{description}}</textarea></label>
+  {{/if}}
+  {{#if isCurrency}}<div class="hqr-panel"><h3>Coins</h3><div class="hqr-currencies">{{#each currencies}}<label>{{label}}<input name="coin_{{id}}" type="number" min="0" step="1" value="{{value}}"></label>{{/each}}</div><p class="hqr-hint">Paid once per claim. Currency is never taken back when a rank is lost.</p></div>{{/if}}
+  {{#if isPrivilege}}<label>What the Character can do<textarea name="text" rows="4" placeholder="10% discount at guild shops">{{text}}</textarea></label><p class="hqr-hint">Shown in the Reputation tab. It has no mechanical effect.</p>{{/if}}
+</div>
+<footer class="hqr-actions"><button type="button" data-action="cancel">Cancel</button><button type="button" class="hqr-primary" data-action="apply"><i class="fa-solid fa-check"></i> Apply</button></footer>
+</div>

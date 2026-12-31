@@ -1,4 +1,4 @@
-import {ID,isGM,report,esc} from "./constants.mjs";
+import {ID,isGM,report,esc,factions} from "./constants.mjs";
 import {roots,reconcileAccess,synchronizeQuestFolders} from "./services/documents.mjs";
 import {FactionApp} from "./apps/faction-app.mjs";
 import {QuestApp} from "./apps/quest-app.mjs";
@@ -7,7 +7,8 @@ import {RankRedemptionApp} from "./apps/rank-redemption-app.mjs";
 import {installRankRedemptionHooks} from "./services/rank-redemption.mjs";
 import {QuestManagerApp} from "./apps/quest-manager-app.mjs";
 import {QuestLifecycleApp} from "./apps/quest-lifecycle-app.mjs";
-import {installReputationTabs} from "./sheets/reputation-tab.mjs";
+import {installRankLossHooks,actorsNeedingAttention} from "./services/rank-loss.mjs";
+import {installReputationTabs,registerTidyTabs} from "./sheets/reputation-tab.mjs";
 import {renderQuestStatus} from "./sheets/quest-status.mjs";
 import {registerReputationSettings,migrateReputationSchema,isRenownBatchRunning} from "./services/batch-reputation.mjs";
 import {registerClassCatalogSettings} from "./services/class-catalog.mjs";
@@ -19,8 +20,16 @@ function startFaction(doc=null){ if(!isGM())return;new FactionApp(doc).render(tr
 function startQuest(doc=null){ if(!isGM())return;new QuestApp(doc).render(true); }
 function startQuestManager(){if(!isGM())return;new QuestManagerApp().render(true);}
 function startQuestLifecycle(doc,mode='giving'){if(!isGM())return;new QuestLifecycleApp(doc,mode).render(true);}
-function startReputation(actor=null){new ReputationApp(actor).render(true);}
+function startReputation(actor=null,faction=null){new ReputationApp(actor,{hqrFactionUuid:faction?.uuid??""}).render(true);}
 function startRankRewards(actor=null,faction=null){if(!isGM())return;new RankRedemptionApp(actor,faction).render(true);}
+/** The asterisk stays until the GM has reviewed every loss in Quartermaster. */
+function markAttention(button){
+  const names=actorsNeedingAttention().map(a=>a.name);
+  button.querySelector('.hqr-asterisk')?.remove();
+  button.title=names.length?`Something left the sheet of: ${names.join(', ')}`:`Hammer's Quest & Renown — Quartermaster`;
+  if(names.length){const mark=document.createElement('span');mark.className='hqr-asterisk';mark.textContent='*';button.append(mark);}
+}
+function refreshAttention(){if(isGM())document.querySelectorAll('[data-hqr-attention]').forEach(markAttention);}
 function addDirectoryButtons(app,html){
   if(!isGM())return;
   const root=html?.[0]??html??app?.element;
@@ -30,14 +39,14 @@ function addDirectoryButtons(app,html){
   // V14: .header-actions is the native *horizontal* Create Entry / Create Folder
   // flex row. Do not append HQR buttons to it: they collide at sidebar width.
   const row=document.createElement('div');row.className='hqr-directory-tools';
-  const buttons=[['fa-shield-halved','Factions',()=>startFaction()],['fa-list-check','Quest Manager',()=>startQuestManager()],['fa-book-open','Renown',()=>startReputation()]];
+  const buttons=[['fa-shield-halved','Factions',()=>startFaction()],['fa-list-check','Quest Manager',()=>startQuestManager()],['fa-warehouse','Quartermaster',()=>startRankRewards()],['fa-book-open','Renown',()=>startReputation()]];
   for(const [icon,label,cb] of buttons){
     const btn=document.createElement('button');btn.type='button';
-    const compact=label==='Renown';
-    btn.className=`hqr-directory-button${compact?' hqr-directory-button-icon':''}`;
+    btn.className='hqr-directory-button';
     btn.setAttribute('aria-label',label);
     btn.title=`Hammer's Quest & Renown — ${label}`;
-    btn.innerHTML=compact?`<img class="hqr-directory-identity" src="modules/${ID}/assets/book-feather.svg" alt="">`:`<i class="fa-solid ${icon}" aria-hidden="true"></i><span class="hqr-directory-label">${label}</span>`;
+    btn.innerHTML=`<i class="fa-solid ${icon}" aria-hidden="true"></i><span class="hqr-directory-label">${label}</span>`;
+    if(label==='Quartermaster'){btn.dataset.hqrAttention='';markAttention(btn);}
     btn.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();cb();});
     row.append(btn);
   }
@@ -119,7 +128,12 @@ Hooks.once('init',()=>{
     hint:"Configure eligible classes and native Journal folder names/colors for this World.",
     icon:"fa-solid fa-sliders",type:HQRModuleSettingsApp,restricted:true
   });
-  console.info(`${ID} | Initializing v0.3.0`);
+  console.info(`${ID} | Initializing v${game.modules.get(ID)?.version??''}`);
+});
+// Tidy fires this from inside its own asynchronous setup, so listen from module load.
+Hooks.once('tidy5e-sheet.ready',api=>{
+  if(game.system.id!=='dnd5e')return;
+  try{registerTidyTabs(api);installReputationClickHandler();}catch(error){console.error(`${ID} | Tidy 5e Sheets tab`,error);}
 });
 Hooks.once('ready',async()=>{
   if(game.system.id!=="dnd5e"){ui.notifications.warn("Hammer's Quest & Renown is designed for D&D5e 6.x.");return;}
@@ -127,25 +141,33 @@ Hooks.once('ready',async()=>{
   if(isGM())installRankRedemptionHooks();
   installReputationClickHandler();
   game.modules.get(ID).api={openFactions:startFaction,newQuest:()=>startQuest(),editQuest:startQuest,
-    openQuestManager:startQuestManager,openQuestLifecycle:startQuestLifecycle,openReputation:startReputation,openRankRewards:startRankRewards,openSettings:()=>isGM()&&new HQRModuleSettingsApp().render(true),reconcileAccess};
+    openQuestManager:startQuestManager,openQuestLifecycle:startQuestLifecycle,openReputation:startReputation,openRankRewards:startRankRewards,openQuartermaster:startRankRewards,openSettings:()=>isGM()&&new HQRModuleSettingsApp().render(true),reconcileAccess};
   if(!isGM())return;
-  try {const migrated=await migrateReputationSchema();if(!migrated)await synchronizeQuestFolders();await reconcileAccess();}catch(error){report(error,'Initialization failed');}
+  try {const migrated=await migrateReputationSchema();if(!migrated)await synchronizeQuestFolders();await reconcileAccess();installRankLossHooks();}catch(error){report(error,'Initialization failed');}
 });
 
-// A single delegated listener survives D&D5e partial tab renders, F5 and any sheet redraw.
-// Actor id is explicitly rendered by our own template; never rely on timing of renderApplicationV2.
+// A single delegated listener survives native partial renders, Tidy redraws and F5.
+// Every target carries its own ids; never rely on timing of render hooks.
 let reputationClickInstalled=false;
 function installReputationClickHandler(){
   if(reputationClickInstalled)return;
   reputationClickInstalled=true;
   document.addEventListener('click',event=>{
-    const button=event.target instanceof Element ? event.target.closest('button.hqr-open-reputation[data-hqr-actor-id]') : null;
-    if(!button)return;
-    const actor=game.actors.get(button.dataset.hqrActorId);
-    if(!actor || !['character','group'].includes(actor.type))return;
-    if(!game.user.isGM && !actor.testUserPermission(game.user,'OBSERVER'))return;
+    const target=event.target instanceof Element?event.target.closest('.hqr-native-reputation [data-hqr-action]'):null;
+    if(!target)return;
+    const action=target.dataset.hqrAction;
+    const journal=game.journal.get(target.dataset.questId);
+    const actor=game.actors.get(target.dataset.hqrActorId);
+    const faction=factions().find(f=>f.uuid===target.dataset.factionUuid)??null;
     event.preventDefault();event.stopPropagation();
-    startReputation(actor);
+    if(action==='open-quest'){
+      if(journal&&(isGM()||journal.testUserPermission(game.user,'OBSERVER')))journal.sheet?.render(true);
+      return;
+    }
+    if(!isGM()||!actor||!['character','group'].includes(actor.type))return;
+    if(action==='adjust')startReputation(actor,faction);
+    else if(action==='redeem')startRankRewards(actor,faction);
+    else if(action==='turnin'&&journal)new QuestLifecycleApp(journal,'turnin',{hqrActorId:actor.id}).render(true);
   },true);
 }
 
@@ -180,6 +202,7 @@ function queuePermissions(){
 Hooks.on('updateActor',(actor,change)=>{
   if(change.ownership||change.system?.members||(change.flags?.[ID]?.ledger && !isRenownBatchRunning()))queuePermissions();
 });
+Hooks.on('updateActor',(actor,change)=>{if(change.flags?.[ID])refreshAttention();});
 Hooks.on('createUser',queuePermissions);
 Hooks.on('updateUser',queuePermissions);
 Hooks.on('updateJournalEntry',(journal,change)=>{

@@ -1,313 +1,226 @@
-import {ID,DEFAULT_RANKS,assertGM,report,CLONE,factions} from "../constants.mjs";
+import {ID,DEFAULT_RANKS,assertGM,report,factions,esc} from "../constants.mjs";
 import {saveFaction,getGMNotes,renameFactionFolders} from "../services/documents.mjs";
-import {normalizeFactionRanks,newBenefitBlock} from "../services/rank-benefits.mjs";
+import {normalizeFactionRanks,newBenefitBlock,factionRanks,eachBenefit,benefitKind,benefitKey,benefitIcon,benefitDetail,
+  removesOnLoss,validateBenefit,KIND_LABELS,OTHER_CLASS_SLOT,OTHER_CLASS_LABEL} from "../services/rank-benefits.mjs";
 import {getEnabledClasses} from "../services/class-catalog.mjs";
+import {BenefitEditorApp} from "./benefit-editor-app.mjs";
+import {stepList,renderInPlace,droppedDocument,bindDropZones,pickImage} from "./view-state.mjs";
 const {ApplicationV2,HandlebarsApplicationMixin}=foundry.applications.api;
+const STEPS=[{id:"identity",label:"Identity"},{id:"ranks",label:"Ranks"},{id:"benefits",label:"Benefits"},{id:"review",label:"Review"}];
 
-/** Benefit lists retain source UUIDs; dragging from a World or Compendium
- * creates references here, never copies an Item until the GM issues a grant. */
-function sourceNode(item){
-  const row=document.createElement('div');row.className='hqr-benefit-source';
-  row.dataset.sourceId=item.id??item.uuid;
-  const image=document.createElement('img');image.src=item.img||'icons/svg/item-bag.svg';image.alt='';
-  const label=document.createElement('span');label.textContent=item.name||item.uuid;
-  label.title=item.uuid;
-  const button=document.createElement('button');button.type='button';button.dataset.action='remove-source';
-  button.title='Remove benefit source';button.innerHTML='<i class="fa-solid fa-trash"></i>';
-  row.append(image,label,button);return row;
-}
-function slotNode(cls){
-  const row=document.createElement('div');row.className='hqr-class-slot';row.dataset.classKey=cls.key;
-  const title=document.createElement('strong');title.textContent=cls.name;
-  const drop=document.createElement('div');drop.className='hqr-benefit-drop';drop.dataset.classKey=cls.key;
-  drop.innerHTML='<span class="hqr-hint">Drop Items, Feats, Features or Spells</span><div class="hqr-benefit-sources"></div>';
-  row.append(title,drop);
-  if(cls.unavailable){row.classList.add('hqr-class-slot-unavailable');row.title='Class source is unavailable.';}
-  return row;
-}
-function classSlotsNode(classes){
-  const list=document.createElement('div');list.className='hqr-class-slot-list';
-  if(!classes.length){const empty=document.createElement('p');empty.className='hqr-hint';
-    empty.textContent='No classes enabled. Configure them in Module Settings.';list.append(empty);}
-  for(const cls of classes)list.append(slotNode(cls));
-  return list;
-}
-function choiceNode(block){
-  const label=document.createElement('label');label.className='hqr-benefit-choice';
-  const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.dataset.field='choose-one';
-  checkbox.checked=block.choiceMode==='one';
-  const text=document.createElement('span');text.textContent='Choose one reward (alternatives)';
-  label.append(checkbox,text);return label;
-}
-function benefitNode(block,classes=[]){
-  const general=block.type==='general';
-  const node=document.createElement('div');node.className='hqr-benefit-block';
-  node.dataset.benefitId=block.id;node.dataset.benefitType=block.type;
-  node.innerHTML=`<div class="hqr-benefit-head"><span><i class="fa-solid ${general?'fa-users':'fa-user-shield'}"></i> ${general?'General':'Class Specific'}</span><button type="button" data-action="remove-benefit" title="Remove block"><i class="fa-solid fa-xmark"></i></button></div>`;
-  if(general){
-    const drop=document.createElement('div');drop.className='hqr-benefit-drop';
-    drop.innerHTML='<span class="hqr-hint">Drop Items, Feats, Features or Spells</span><div class="hqr-benefit-sources"></div>';
-    node.append(drop);
-  }else node.append(classSlotsNode(classes));
-  node.append(choiceNode(block));
-  return node;
-}
-/** Keep a newly created block in view *within* the internal scrolling pane,
- * without scrolling the Foundry window or resetting the pane to the top.
- */
-function revealWithinPane(pane,node){
-  if(!pane||!node)return;
-  const viewport=pane.getBoundingClientRect();
-  const rect=node.getBoundingClientRect();
-  if(rect.bottom>viewport.bottom)pane.scrollTop+=rect.bottom-viewport.bottom+12;
-  else if(rect.top<viewport.top)pane.scrollTop-=viewport.top-rect.top+12;
-}
-
+/** Step-by-step Faction editor. The whole draft lives in this.data; nothing is
+ * written to the World until Save, which is available in every step. */
 export class FactionApp extends HandlebarsApplicationMixin(ApplicationV2) {
-  static DEFAULT_OPTIONS={classes:["hqr-app","hqr-faction"],position:{width:930,height:790},window:{title:"Faction Manager",resizable:true},tag:"section"};
+  static DEFAULT_OPTIONS={classes:["hqr-app","hqr-faction"],position:{width:960,height:790},window:{title:"Faction Editor",resizable:true},tag:"section"};
   static PARTS={main:{template:`modules/${ID}/templates/faction.hbs`}};
   constructor(doc=null,options={}){
     super(options);
+    this.step="identity";this._saving=false;
+    this._load(doc);
+  }
+  _load(doc){
     this.doc=doc;
-    this.ranks=normalizeFactionRanks(CLONE(doc?.getFlag(ID,"ranks")??DEFAULT_RANKS));
-    this._blankRankCard=null;
-    this._saving=false;
-    this.enabledClasses=[];
+    this.data={name:doc?.name??"",description:doc?.getFlag(ID,"description")??"",image:doc?.getFlag(ID,"image")??"",
+      notes:doc?getGMNotes(doc):"",ranks:normalizeFactionRanks(doc?factionRanks(doc):DEFAULT_RANKS)};
+    this.rankId=(this.data.ranks.find(r=>r.min>0)??this.data.ranks[0])?.id??"";
+    this._saved=JSON.stringify(this.data);
+  }
+  get dirty(){return JSON.stringify(this.data)!==this._saved;}
+  _entry(item){
+    const kind=benefitKind(item);
+    return {key:benefitKey(item),name:item.name||item.uuid,img:benefitIcon(item),kindLabel:KIND_LABELS[kind],
+      isItem:kind==="item",quantity:item.quantity??1,detail:kind==="item"?"":benefitDetail(item),
+      canRemove:kind!=="currency",removeOnLoss:removesOnLoss(item),hidden:!!item.hidden};
+  }
+  _blockContext(block,classes){
+    const isGeneral=block.type==="general";
+    const slot=(key,name)=>({key,name,entries:(isGeneral?block.items:block.classes?.[key]??[]).map(i=>this._entry(i))});
+    const shown=new Set([...classes.map(c=>c.key),OTHER_CLASS_SLOT]);
+    const offline=isGeneral?0:Object.entries(block.classes??{}).filter(([k,l])=>!shown.has(k)&&l?.length).length;
+    return {id:block.id,isGeneral,isChoice:block.choiceMode==="one",offline,
+      slots:isGeneral?[slot("general","")]:[...classes.map(c=>slot(c.key,c.name)),slot(OTHER_CLASS_SLOT,OTHER_CLASS_LABEL)]};
+  }
+  _warnings(){
+    const list=[],d=this.data;
+    if(!d.name.trim())list.push("The Faction needs a name before it can be saved.");
+    if(!d.image)list.push("No emblem: a shield icon is shown in the Reputation tab.");
+    if(!d.description.trim())list.push("No public description.");
+    const mins=d.ranks.map(r=>r.min);
+    if(new Set(mins).size!==mins.length)list.push("Two ranks have the same Renown; only one of them is ever reached.");
+    if(!d.ranks.some(r=>r.min===0))list.push("No rank starts at 0, so a Character near 0 is shown as Unranked.");
+    for(const rank of d.ranks)for(const block of rank.benefits??[])
+      if(!eachBenefit([{benefits:[block]}]).length)list.push(`${rank.name}: an empty ${block.type==="general"?"General":"Class Specific"} block.`);
+    return list;
   }
   async _prepareContext(){
     assertGM();
-    this.enabledClasses=await getEnabledClasses();
-    return {
-      classCount:this.enabledClasses.length,
-      isEdit:!!this.doc,docId:this.doc?.id??"",name:this.doc?.name??"",
-      description:this.doc?.getFlag(ID,"description")??"",image:this.doc?.getFlag(ID,"image")??"",
-      notes:this.doc?getGMNotes(this.doc):"",
-      ranks:this.ranks.map((r,i)=>({...r,index:i,benefits:(r.benefits??[]).map(b=>({...b,isGeneral:b.type==="general",isClassSpecific:b.type==="classSpecific",isChoice:b.choiceMode==="one",slots:this.enabledClasses}))})),
-      factions:factions().map(f=>({id:f.id,name:f.name,selected:f===this.doc}))
-    };
+    const d=this.data,classes=this.step==="benefits"?await getEnabledClasses():[];
+    if(!d.ranks.some(r=>r.id===this.rankId))this.rankId=d.ranks[0]?.id??"";
+    const selected=d.ranks.find(r=>r.id===this.rankId);
+    const count=rank=>eachBenefit([rank]).length;
+    return {...d,isEdit:!!this.doc,...stepList(STEPS,this.step),
+      isIdentity:this.step==="identity",isRanks:this.step==="ranks",isBenefits:this.step==="benefits",isReview:this.step==="review",
+      factions:factions().map(f=>({id:f.id,name:f.name,selected:f===this.doc})),
+      ranks:d.ranks.map(r=>({id:r.id,name:r.name,min:r.min,count:count(r),selected:r.id===this.rankId,negative:r.min<0,
+        benefits:eachBenefit([r]).map(i=>this._entry(i))})),
+      rank:selected?{id:selected.id,name:selected.name,min:selected.min,negative:selected.min<0,
+        blocks:(selected.benefits??[]).map(b=>this._blockContext(b,classes))}:null,
+      noClasses:this.step==="benefits"&&!classes.length,
+      warnings:this.step==="review"?this._warnings():[]};
   }
-  _collect(){
-    const root=this.element;
-    this.ranks=Array.from(root.querySelectorAll(".hqr-rank-card")).map(card=>{
-      const id=card.dataset.rankId;
-      const previous=this.ranks.find(r=>r.id===id);
-      const blocks=Array.from(card.querySelectorAll(".hqr-benefit-block")).map(row=>{
-        const match=previous?.benefits?.find(b=>b.id===row.dataset.benefitId);
-        return {...(match??{id:row.dataset.benefitId,type:row.dataset.benefitType,items:[],classes:{}}),
-          choiceMode:row.querySelector('[data-field="choose-one"]')?.checked?"one":"all"};
-      });
-      return {...(previous??{}),id,name:card.querySelector('[data-field="rank-name"]').value,
-        min:Number(card.querySelector('[data-field="rank-min"]').value),benefits:blocks};
-    });
-    return {
-      name:root.querySelector('[name="name"]').value,
-      description:root.querySelector('[name="description"]').value,
-      image:root.querySelector('[name="image"]').value,
-      notes:root.querySelector('[name="notes"]').value,
-      ranks:this.ranks
-    };
-  }
-  /** Clone the existing rank markup, not the form. Clearing its editable
-   * nodes allows add-rank even after the GM deletes every visible rank.
-   */
-  _addRank(){
-    const list=this.element.querySelector('.hqr-ranks .hqr-list');
-    const source=this._blankRankCard??list?.querySelector('.hqr-rank-card');
-    if(!list||!source)throw new Error('Rank editor template is unavailable.');
-    const fresh=normalizeFactionRanks([{name:'New Rank',min:0}])[0];
-    const card=source.cloneNode(true);
-    card.dataset.rankId=fresh.id;
-    card.querySelector('[data-field="rank-name"]').value=fresh.name;
-    card.querySelector('[data-field="rank-min"]').value=String(fresh.min);
-    card.querySelector('.hqr-block-list').replaceChildren();
-    list.append(card);
-    this.ranks.push(fresh);
-    const field=card.querySelector('[data-field="rank-name"]');
-    field.focus({preventScroll:true});
-    revealWithinPane(this.element.querySelector('.hqr-scroll'),field);
-  }
-  /** Render only per-class placeholder rows after a change to global class
-   * settings. Never replace any rank/form field or rebuild the entire sheet.
-   */
-  async _refreshClassSlots(){
-    this.enabledClasses=await getEnabledClasses();
-    const root=this.element;
-    for(const block of root?.querySelectorAll('.hqr-benefit-block[data-benefit-type="classSpecific"]')??[]){
-      const old=block.querySelector('.hqr-class-slot-list');
-      if(old)old.replaceWith(classSlotsNode(this.enabledClasses));
-      else block.querySelector('.hqr-benefit-head')?.after(classSlotsNode(this.enabledClasses));
+  /** Reads the fields of the visible step into the draft. */
+  _sync(){
+    const root=this.element,d=this.data;
+    if(!root)return;
+    const field=n=>root.querySelector(`[name="${n}"]`);
+    for(const n of ["name","description","image","notes"])if(field(n))d[n]=field(n).value;
+    for(const row of root.querySelectorAll(".hqr-rank-edit")){
+      const rank=d.ranks.find(r=>r.id===row.dataset.rankId);
+      if(!rank)continue;
+      rank.name=row.querySelector('[data-field="rank-name"]').value;
+      rank.min=Math.trunc(Number(row.querySelector('[data-field="rank-min"]').value)||0);
     }
-    this._mountBenefitSources();
-    const count=root?.querySelector('[data-enabled-classes]');
-    if(count)count.textContent=String(this.enabledClasses.length);
-  }
-  _mountBenefitSources(){
-    const root=this.element;
-    for(const rank of this.ranks){
-      const card=[...root.querySelectorAll('.hqr-rank-card')].find(n=>n.dataset.rankId===rank.id);
-      if(!card)continue;
-      for(const block of rank.benefits??[]){
-        const pane=[...card.querySelectorAll('.hqr-benefit-block')].find(n=>n.dataset.benefitId===block.id);
-        if(!pane)continue;
-        for(const drop of pane.querySelectorAll('.hqr-benefit-drop')){
-          const list=drop.querySelector('.hqr-benefit-sources');if(!list)continue;
-          const key=drop.dataset.classKey;
-          const items=key?(block.classes?.[key]??[]):(block.items??[]);
-          list.replaceChildren(...items.map(sourceNode));
-        }
-      }
+    for(const row of root.querySelectorAll(".hqr-benefit-entry")){
+      const found=this._find(row);
+      if(!found)continue;
+      const quantity=row.querySelector('[data-field="quantity"]'),remove=row.querySelector('[data-field="removeOnLoss"]');
+      if(quantity)found.entry.quantity=Math.max(1,Math.trunc(Number(quantity.value)||1));
+      // Store the choice only when it differs from what the entry already means.
+      if(remove&&remove.checked!==removesOnLoss(found.entry))found.entry.removeOnLoss=remove.checked;
+      const hidden=row.querySelector('[data-field="hidden"]').checked;
+      if(hidden)found.entry.hidden=true;else delete found.entry.hidden;
     }
+  }
+  _rank(){return this.data.ranks.find(r=>r.id===this.rankId);}
+  _slot(node){
+    const block=this._rank()?.benefits?.find(b=>b.id===node.closest("[data-block-id]")?.dataset.blockId);
+    const key=node.closest("[data-slot]")?.dataset.slot;
+    if(!block||!key)return null;
+    return {block,list:block.type==="general"?block.items:(block.classes[key]??=[])};
+  }
+  _find(node){
+    const slot=this._slot(node),key=node.closest("[data-entry-key]")?.dataset.entryKey;
+    const index=slot?.list.findIndex(e=>benefitKey(e)===key)??-1;
+    return index<0?null:{...slot,index,entry:slot.list[index]};
+  }
+  async _go(step){
+    this._sync();
+    if(this.step==="ranks")this.data.ranks.sort((a,b)=>a.min-b.min);
+    this.step=step;await renderInPlace(this,{top:true});
+  }
+  async _confirmDiscard(){
+    this._sync();
+    if(!this.dirty)return true;
+    return foundry.applications.api.DialogV2.confirm({window:{title:"Unsaved Changes"},
+      content:`<p>Discard the unsaved changes to <strong>${esc(this.data.name||"this Faction")}</strong>?</p>`,
+      yes:{label:"Discard"},no:{label:"Keep Editing"}});
+  }
+  async _save(){
+    assertGM();this._sync();
+    if(!this.data.name.trim())throw new Error("Faction name is required.");
+    if(this.data.ranks.some(r=>!r.name.trim()))throw new Error("Every rank needs a name.");
+    if(!this.data.ranks.length)throw new Error("Keep at least one rank.");
+    eachBenefit(this.data.ranks).forEach(validateBenefit);
+    const oldName=this.doc?.name;
+    const saved=await saveFaction(this.doc,this.data);
+    const rankId=this.rankId;
+    this._load(saved);this.rankId=rankId;
+    if(oldName!==saved.name)await renameFactionFolders(saved,oldName);
+    ui.notifications.info("Faction saved.");
   }
   _onRender(){
     const root=this.element;
-    this._mountBenefitSources();
-    root.querySelector('.hqr-ranks')?.addEventListener('dragover',event=>{
-      const drop=event.target.closest('.hqr-benefit-drop');
-      if(drop){event.preventDefault();drop.classList.add('dragover');}
+    const on=(action,fn)=>root.querySelectorAll(`[data-action="${action}"]`).forEach(b=>b.addEventListener("click",()=>{
+      Promise.resolve().then(()=>fn(b)).catch(error=>report(error,"Faction Editor"));}));
+    root.querySelectorAll("[data-step]").forEach(b=>b.addEventListener("click",()=>void this._go(b.dataset.step)));
+    root.querySelector('[name="existing"]')?.addEventListener("change",async event=>{
+      const target=game.journal.get(event.target.value)??null;
+      if(await this._confirmDiscard())this._load(target);
+      await renderInPlace(this,{top:true});
     });
-    root.querySelector('.hqr-ranks')?.addEventListener('dragleave',event=>{
-      const drop=event.target.closest('.hqr-benefit-drop');
-      if(drop&&!drop.contains(event.relatedTarget))drop.classList.remove('dragover');
+    on("new",async()=>{if(await this._confirmDiscard()){this._load(null);this.step="identity";await renderInPlace(this,{top:true});}});
+    on("browse-image",()=>{this._sync();pickImage(this.data.image,path=>{this._sync();this.data.image=path;void renderInPlace(this);});});
+    on("clear-image",async()=>{this._sync();this.data.image="";await renderInPlace(this);});
+    root.querySelector('[name="image"]')?.addEventListener("change",()=>{this._sync();void renderInPlace(this);});
+    // Ranks
+    on("add-rank",async()=>{
+      this._sync();
+      const highest=Math.max(0,...this.data.ranks.map(r=>r.min));
+      this.data.ranks.push(...normalizeFactionRanks([{name:"New Rank",min:highest+10}]));
+      await renderInPlace(this);
+      const field=[...this.element.querySelectorAll('[data-field="rank-name"]')].at(-1);field?.focus();field?.select();
     });
-    root.querySelector('.hqr-ranks')?.addEventListener('drop',async event=>{
-      const drop=event.target.closest('.hqr-benefit-drop');if(!drop)return;
-      event.preventDefault();event.stopPropagation();drop.classList.remove('dragover');
+    on("remove-rank",async b=>{
+      this._sync();
+      const id=b.closest("[data-rank-id]").dataset.rankId,rank=this.data.ranks.find(r=>r.id===id);
+      const count=eachBenefit([rank]).length;
+      if(count&&!await foundry.applications.api.DialogV2.confirm({window:{title:"Remove Rank"},
+        content:`<p>Remove <strong>${esc(rank.name)}</strong> and its ${count} benefit(s)? Rewards already granted stay with their Characters.</p>`,
+        yes:{label:"Remove Rank"},no:{label:"Cancel"}}))return;
+      this.data.ranks=this.data.ranks.filter(r=>r.id!==id);await renderInPlace(this);
+    });
+    // Benefits
+    root.querySelectorAll("[data-select-rank]").forEach(b=>b.addEventListener("click",()=>{
+      this._sync();this.rankId=b.dataset.selectRank;void renderInPlace(this,{top:true});
+    }));
+    on("add-block",async b=>{this._sync();(this._rank().benefits??=[]).push(newBenefitBlock(b.dataset.type));await renderInPlace(this);});
+    on("remove-block",async b=>{
+      this._sync();
+      const rank=this._rank(),id=b.closest("[data-block-id]").dataset.blockId,block=rank.benefits.find(x=>x.id===id);
+      const count=eachBenefit([{benefits:[block]}]).length;
+      if(count&&!await foundry.applications.api.DialogV2.confirm({window:{title:"Remove Block"},
+        content:`<p>Remove this block and its ${count} benefit(s)? Rewards already granted stay with their Characters.</p>`,
+        yes:{label:"Remove Block"},no:{label:"Cancel"}}))return;
+      rank.benefits=rank.benefits.filter(x=>x.id!==id);await renderInPlace(this);
+    });
+    root.querySelectorAll('[data-field="choice"]').forEach(s=>s.addEventListener("change",()=>{
+      const block=this._rank().benefits.find(x=>x.id===s.closest("[data-block-id]").dataset.blockId);
+      block.choiceMode=s.value==="one"?"one":"all";
+    }));
+    on("add-entry",b=>{
+      this._sync();
+      const slot=this._slot(b),kind=b.dataset.kind;
+      new BenefitEditorApp({id:foundry.utils.randomID(),kind,name:"",img:"",...(kind==="currency"?{}:{removeOnLoss:true})},
+        entry=>{this._sync();slot.list.push(entry);void renderInPlace(this);}).render(true);
+    });
+    on("edit-entry",b=>{
+      this._sync();
+      const found=this._find(b);
+      if(found)new BenefitEditorApp(found.entry,entry=>{
+        this._sync();
+        const index=found.list.findIndex(e=>benefitKey(e)===benefitKey(entry));
+        if(index>=0)found.list[index]={...entry,removeOnLoss:found.list[index].removeOnLoss,hidden:found.list[index].hidden};
+        void renderInPlace(this);
+      }).render(true);
+    });
+    on("view-entry",async b=>{(await fromUuid(this._find(b)?.entry.uuid))?.sheet?.render(true);});
+    on("remove-entry",async b=>{this._sync();const found=this._find(b);if(found)found.list.splice(found.index,1);await renderInPlace(this);});
+    bindDropZones(root,".hqr-benefit-slot",async(event,zone)=>{
       try{
-        const data=foundry.applications.ux.TextEditor?.implementation?.getDragEventData?.(event)
-          ??JSON.parse(event.dataTransfer.getData('text/plain'));
-        if(data.type!=='Item')throw new Error('Drop an Item from the World or a Compendium.');
-        const uuid=data.uuid??(data.pack&&data.id?`Compendium.${data.pack}.Item.${data.id}`:data.id?`Item.${data.id}`:null);
-        const source=uuid?await fromUuid(uuid):null;
-        if(source?.documentName!=='Item')throw new Error('Unable to resolve that Item.');
-        const card=drop.closest('.hqr-rank-card');const pane=drop.closest('.hqr-benefit-block');
-        const rank=this.ranks.find(r=>r.id===card?.dataset.rankId);
-        const block=rank?.benefits?.find(b=>b.id===pane?.dataset.benefitId);
-        if(!block)throw new Error('Save the Faction before adding sources to this new block.');
-        const classId=drop.dataset.classKey;
-        const list=classId?(block.classes[classId]??=[]):block.items;
-        if(list.some(row=>row.uuid===source.uuid)){ui.notifications.warn('This benefit is already present in this slot.');return;}
-        const item={id:foundry.utils.randomID(),uuid:source.uuid,name:source.name,img:source.img,quantity:1};
-        list.push(item);drop.querySelector('.hqr-benefit-sources')?.append(sourceNode(item));
-      }catch(error){report(error,'Add rank benefit failed');}
+        const source=await droppedDocument(event,["Item","ActiveEffect"]);
+        this._sync();
+        const {list}=this._slot(zone);
+        if(source.documentName==="ActiveEffect"){
+          const data=source.toObject();
+          list.push({id:foundry.utils.randomID(),kind:"bonus",name:data.name,img:data.img,removeOnLoss:true,
+            effect:{description:data.description??"",statuses:data.statuses??[],changes:data.system?.changes??data.changes??[],
+              duration:Number(data.duration?.value)>0?{value:data.duration.value,units:data.duration.units}:null}});
+        }else{
+          if(list.some(row=>row.uuid===source.uuid)){ui.notifications.warn("This benefit is already present in this slot.");return;}
+          list.push({id:foundry.utils.randomID(),kind:"item",uuid:source.uuid,name:source.name,img:source.img,quantity:1,removeOnLoss:false});
+        }
+        await renderInPlace(this);
+      }catch(error){report(error,"Add rank benefit failed");}
     });
-    root.querySelector('.hqr-ranks')?.addEventListener('click',event=>{
-      const button=event.target.closest('button[data-action="remove-source"]');if(!button)return;
-      const source=button.closest('.hqr-benefit-source');const drop=button.closest('.hqr-benefit-drop');
-      const card=button.closest('.hqr-rank-card');const pane=button.closest('.hqr-benefit-block');
-      const rank=this.ranks.find(r=>r.id===card?.dataset.rankId);
-      const block=rank?.benefits?.find(b=>b.id===pane?.dataset.benefitId);
-      if(!block)return;
-      const classId=drop.dataset.classKey;
-      const list=classId?block.classes?.[classId]:block.items;
-      const index=list?.findIndex(x=>(x.id??x.uuid)===source.dataset.sourceId);
-      if(index>=0){list.splice(index,1);source.remove();}
-    });
-    const imageField=root.querySelector('input[name="image"]');
-    const preview=root.querySelector('.hqr-faction-preview');
-    const imageEl=root.querySelector('.hqr-faction-preview img');
-    const empty=root.querySelector('.hqr-faction-preview-empty');
-    const updatePreview=()=>{
-      const path=imageField?.value.trim()??'';
-      if(preview)preview.classList.toggle('hqr-has-image',!!path);
-      if(imageEl){imageEl.hidden=!path;if(path)imageEl.src=path;else imageEl.removeAttribute('src');}
-      if(empty)empty.hidden=!!path;
-    };
-    imageField?.addEventListener('input',updatePreview);
-    imageEl?.addEventListener('error',()=>{preview?.classList.add('hqr-preview-error');});
-    imageEl?.addEventListener('load',()=>{preview?.classList.remove('hqr-preview-error');});
-    root.querySelector('[data-action="browse-image"]')?.addEventListener('click',()=>{
-      try{
-        assertGM();
-        const Picker=foundry.applications.apps.FilePicker;
-        const picker=new Picker({type:'image',current:imageField.value.trim(),callback:path=>{
-          imageField.value=path;
-          preview?.classList.remove('hqr-preview-error');
-          updatePreview();
-          imageField.dispatchEvent(new Event('change',{bubbles:true}));
-        }});
-        picker.render({force:true});
-      }catch(error){report(error,'Browse Faction image failed');}
-    });
-    root.querySelector('[data-action="clear-image"]')?.addEventListener('click',()=>{
-      if(!imageField)return;
-      imageField.value='';preview?.classList.remove('hqr-preview-error');updatePreview();
-    });
-    updatePreview();
-    // This is a markup-only template. It is NEVER inserted into the live list
-    // until the GM explicitly asks to create a rank.
-    const sample=root.querySelector('.hqr-rank-card');
-    if(sample)this._blankRankCard=sample.cloneNode(true);
-    // Switching to a different Faction or deliberately requesting New is a
-    // document change, unlike add/remove actions inside a single draft.
-    root.querySelector('[data-action="new"]')?.addEventListener('click',()=>{
-      this.doc=null;
-      this.ranks=normalizeFactionRanks(CLONE(DEFAULT_RANKS));
-      this.render();
-    });
-    root.querySelector('[name="existing"]')?.addEventListener('change',event=>{
-      this.doc=game.journal.get(event.target.value)??null;
-      this.ranks=normalizeFactionRanks(CLONE(this.doc?.getFlag(ID,"ranks")??DEFAULT_RANKS));
-      this.render();
-    });
-    // Structural edits are DOM-local. Existing inputs, textarea drafts, File
-    // Picker state, scroll and focus retain their original live DOM nodes.
-    root.querySelector('[data-action="add-rank"]')?.addEventListener('click',()=>{
-      try{this._addRank();}catch(error){report(error,'Add Rank failed');}
-    });
-    root.querySelector('.hqr-ranks')?.addEventListener('click',event=>{
-      const button=event.target.closest('button[data-action]');
-      if(!button)return;
-      const action=button.dataset.action;
-      if(!['remove-rank','add-benefit','remove-benefit'].includes(action))return;
-      const card=button.closest('.hqr-rank-card');
-      if(!card)return;
-      if(action==='remove-rank'){
-        // Keep the template when the last rank is removed.
-        this._blankRankCard??=card.cloneNode(true);
-        card.remove();
-        root.querySelector('[data-action="add-rank"]')?.focus({preventScroll:true});
-      }else if(action==='add-benefit'){
-        try{
-          const block=newBenefitBlock(button.dataset.type);
-          const rank=this.ranks.find(r=>r.id===card.dataset.rankId);
-          if(rank)(rank.benefits??=[]).push(block);
-          const node=benefitNode(block,this.enabledClasses);
-          card.querySelector('.hqr-block-list').append(node);
-          revealWithinPane(root.querySelector('.hqr-scroll'),node);
-        }catch(error){report(error,'Add Benefit failed');}
-      }else if(action==='remove-benefit'){
-        const row=button.closest('.hqr-benefit-block');
-        row?.remove();
-        const next=card.querySelector('[data-action="add-benefit"]');
-        next?.focus({preventScroll:true});
-      }
-    });
-    root.querySelector('[data-action="save"]')?.addEventListener('click',async()=>{
-      if(this._saving)return;
-      this._saving=true;
-      const button=root.querySelector('[data-action="save"]');
-      if(button)button.disabled=true;
-      const scrollTop=root.querySelector('.hqr-scroll')?.scrollTop??0;
-      try{
-        assertGM();
-        const oldName=this.doc?.name;
-        const input=this._collect();
-        const saved=await saveFaction(this.doc,input);
-        this.doc=saved;
-        this.ranks=normalizeFactionRanks(CLONE(saved.getFlag(ID,'ranks')));
-        if(oldName!==saved.name)await renameFactionFolders(saved,oldName);
-        ui.notifications.info('Faction saved.');
-        await this.render();
-        const pane=this.element.querySelector('.hqr-scroll');
-        if(pane)pane.scrollTop=scrollTop;
-        this.element.querySelector('[data-action="save"]')?.focus({preventScroll:true});
-      }catch(error){report(error,'Save Faction failed');}
-      finally{
-        this._saving=false;
-        const current=this.element?.querySelector('[data-action="save"]');
-        if(current)current.disabled=false;
-      }
-    });
-    root.querySelector('[data-action="open-journal"]')?.addEventListener('click',()=>this.doc?.sheet?.render(true));
+    on("save",()=>this._runSave(false));
+    on("save-close",()=>this._runSave(true));
+    on("open-journal",()=>this.doc?.sheet?.render(true));
+  }
+  async _runSave(close){
+    if(this._saving)return;
+    this._saving=true;
+    try{await this._save();if(close)await this.close();else await renderInPlace(this);}
+    catch(error){report(error,"Save Faction failed");}
+    finally{this._saving=false;}
   }
 }

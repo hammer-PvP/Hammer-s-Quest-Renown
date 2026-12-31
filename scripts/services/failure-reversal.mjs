@@ -48,11 +48,11 @@ function originalKey(doc,run,row,actorId){
 function originalPenalties(doc,actor,run,kind){
   if(!run) return [];
   const ledger=historyFor(actor);
-  return (run.rows??[]).filter(row=>row[kind] && Number(row.amount)<0).flatMap(row=>{
+  return (run.rows??[]).filter(row=>row[kind] && Number(row.amount)!==0).flatMap(row=>{
     const key=originalKey(doc,run,row,actor.id);
     const entry=ledger.find(e=>e.key===key && e.source===doc.uuid && e.factionUuid===row.factionUuid);
-    // Credit back ONLY penalties proven to have been actually written.
-    if(!entry || !Number.isSafeInteger(Number(entry.delta)) || Number(entry.delta)>=0) return [];
+    // Offset ONLY changes proven to have been actually written.
+    if(!entry || !Number.isSafeInteger(Number(entry.delta)) || Number(entry.delta)===0) return [];
     return [{actorId:actor.id,sourceKey:key,factionUuid:entry.factionUuid,delta:Number(entry.delta)}];
   });
 }

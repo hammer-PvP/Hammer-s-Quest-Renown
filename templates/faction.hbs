@@ -1,72 +1,72 @@
 <div class="hqr-shell">
-  <header class="hqr-banner"><i class="fa-solid fa-shield-halved"></i><div><h2>Faction Manager</h2><p>World Journal • Public Profile & GM Notes</p></div><button type="button" data-action="new"><i class="fa-solid fa-plus"></i> New Faction</button></header>
-  <div class="hqr-scroll">
-    <div class="hqr-two"><label>Existing Factions<select name="existing"><option value="">Create New</option>{{#each factions}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}</select></label><label>Faction Name<input name="name" type="text" value="{{name}}" placeholder="Council of the Eastern Coast"></label></div>
-    <div class="hqr-panel"><h3><i class="fa-solid fa-eye"></i> Public Content</h3><div class="hqr-faction-image-field">
-      <label>Faction Emblem / Image</label>
-      <div class="hqr-faction-preview" aria-label="Faction emblem preview">
-        <img alt="Faction emblem" hidden>
-        <div class="hqr-faction-preview-empty"><i class="fa-regular fa-image"></i><span>Choose an image from Foundry's File Picker</span></div>
-      </div>
-      <div class="hqr-file-picker-row">
-        <input name="image" type="text" value="{{image}}" placeholder="worlds/.../faction.webp" aria-label="Faction image path">
-        <button type="button" data-action="browse-image" title="Browse with native Foundry File Picker"><i class="fa-solid fa-folder-open"></i> Browse</button>
-        <button type="button" data-action="clear-image" title="Remove emblem"><i class="fa-solid fa-xmark"></i></button>
-      </div>
-      <p class="hqr-hint">Native Foundry File Picker · 5:3 preview · image preserved without cropping or stretching.</p>
-    </div><label>Flavor Text / Description<textarea name="description" rows="5">{{description}}</textarea></label></div>
-    <div class="hqr-panel hqr-ranks">
-      <div class="hqr-rank-settings-header"><h3><i class="fa-solid fa-book-open"></i> Renown Ranks</h3></div>
-      <p class="hqr-hint">Each faction has independent thresholds. Renown can be negative. Existing ranks and reputation are preserved.</p>
-      <div class="hqr-list">
-        {{#each ranks}}
-        <div class="hqr-rank-card" data-rank-id="{{id}}">
-          <div class="hqr-rank-row">
-            <input type="text" data-field="rank-name" value="{{name}}" placeholder="Rank" aria-label="Rank name">
-            <input type="number" data-field="rank-min" value="{{min}}" aria-label="Minimum Renown">
-            <button type="button" data-action="remove-rank" title="Remove Rank"><i class="fa-solid fa-trash"></i></button>
-          </div>
-          <div class="hqr-rank-benefits">
-            <h4>Rank Benefits</h4>
-            <p class="hqr-hint">Alternatives are optional. Not every class needs an equivalent reward.</p>
-            <div class="hqr-block-list">
-              {{#each benefits}}
-              <div class="hqr-benefit-block" data-benefit-id="{{id}}" data-benefit-type="{{type}}">
-                <div class="hqr-benefit-head">
-                  <span><i class="fa-solid {{#if isGeneral}}fa-users{{else}}fa-user-shield{{/if}}"></i> {{#if isGeneral}}General{{else}}Class Specific{{/if}}</span>
-                  <button type="button" data-action="remove-benefit" title="Remove benefit block"><i class="fa-solid fa-xmark"></i></button>
-                </div>
-                {{#if isGeneral}}
-                  <div class="hqr-benefit-drop"><span class="hqr-hint">Drop Items, Feats, Features or Spells</span><div class="hqr-benefit-sources"></div></div>
-                {{else}}
-                  <div class="hqr-class-slot-list">
-                    {{#each slots}}
-                    <div class="hqr-class-slot {{#if unavailable}}hqr-class-slot-unavailable{{/if}}" data-class-key="{{key}}">
-                      <strong class="hqr-class-slot-name">{{name}}</strong>
-                      <div class="hqr-benefit-drop" data-class-key="{{key}}"><span class="hqr-hint">Drop Items, Feats, Features or Spells</span><div class="hqr-benefit-sources"></div></div>
-                    </div>
-                    {{else}}
-                    <p class="hqr-hint hqr-no-classes">No classes enabled. Configure them in Module Settings.</p>
-                    {{/each}}
-                  </div>
-                  <p class="hqr-hint">Class-specific sources grant only when the Character has an eligible class.</p>
-                {{/if}}
-                <label class="hqr-benefit-choice"><input type="checkbox" data-field="choose-one" {{#if isChoice}}checked{{/if}}><span>Choose one reward (alternatives)</span></label>
-              </div>
-              {{/each}}
-            </div>
-            <div class="hqr-benefit-actions">
-              <button type="button" data-action="add-benefit" data-type="general"><i class="fa-solid fa-plus"></i> General</button>
-              <button type="button" data-action="add-benefit" data-type="classSpecific"><i class="fa-solid fa-plus"></i> Class Specific</button>
-            </div>
-          </div>
-        </div>
-        {{/each}}
-      </div>
-      <button type="button" class="hqr-quiet" data-action="add-rank"><i class="fa-solid fa-plus"></i> Add Rank</button>
-      <p class="hqr-hint">Reaching a rank unlocks rewards only. The GM delivers them through Reward Redemption in Reputation Manager.</p>
+<header class="hqr-banner"><i class="fa-solid fa-shield-halved"></i><div><h2>{{#if name}}{{name}}{{else}}New Faction{{/if}}</h2><p>Identity, ranks and what each rank gives</p></div>
+  <select name="existing" aria-label="Open a Faction"><option value="">Create New…</option>{{#each factions}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}</select>
+  <button type="button" data-action="new"><i class="fa-solid fa-plus"></i> New</button></header>
+<nav class="hqr-steps" aria-label="Editor steps">{{#each steps}}<button type="button" data-step="{{id}}" class="{{#if active}}is-active{{/if}} {{#if done}}is-done{{/if}}" {{#if active}}aria-current="step"{{/if}}><span>{{number}}</span> {{label}}</button>{{/each}}</nav>
+<div class="hqr-scroll">
+{{#if isIdentity}}
+  <label>Faction Name<input name="name" type="text" value="{{name}}" placeholder="Council of the Eastern Coast"></label>
+  <div class="hqr-identity-layout">
+    <div class="hqr-panel hqr-faction-image-field"><h3>Emblem</h3>
+      <div class="hqr-faction-preview">{{#if image}}<img src="{{image}}" alt="Faction emblem">{{else}}<div class="hqr-faction-preview-empty"><i class="fa-regular fa-image"></i><span>No emblem yet</span></div>{{/if}}</div>
+      <div class="hqr-file-picker-row"><input name="image" type="text" value="{{image}}" placeholder="worlds/.../faction.webp" aria-label="Faction image path"><button type="button" data-action="browse-image"><i class="fa-solid fa-folder-open"></i> Browse</button><button type="button" data-action="clear-image" title="Remove emblem"><i class="fa-solid fa-xmark"></i></button></div>
     </div>
-    <div class="hqr-panel hqr-private"><h3><i class="fa-solid fa-lock"></i> GM Only</h3><label>Private Notes<textarea name="notes" rows="7" placeholder="Secrets, plots, key NPCs, contingencies...">{{notes}}</textarea></label><p class="hqr-hint">This text is stored only on a private JournalEntryPage, never in public Journal flags.</p></div>
+    <div class="hqr-panel"><h3>Public description</h3><textarea name="description" rows="11" aria-label="Public description" placeholder="What everyone knows about this Faction…">{{description}}</textarea></div>
   </div>
-  <footer class="hqr-actions"><button type="button" data-action="open-journal" {{#unless isEdit}}disabled{{/unless}}>Open Journal</button><button type="button" data-action="save" class="hqr-primary"><i class="fa-solid fa-floppy-disk"></i> Save Faction</button></footer>
+  <div class="hqr-panel hqr-private"><h3><i class="fa-solid fa-lock"></i> GM Notes</h3><textarea name="notes" rows="6" aria-label="GM Notes" placeholder="Secrets, plots, key NPCs…">{{notes}}</textarea></div>
+{{/if}}
+{{#if isRanks}}
+  <div class="hqr-panel"><h3>Renown Ranks</h3>
+    <p class="hqr-hint">Ranks from 0 upward accumulate: an Honored Character keeps the Friendly benefits. A negative rank starts when Renown falls to its value and applies only while the Character is in it: with Unfriendly at -10, a Character at -9 is still Neutral.</p>
+    <div class="hqr-list"><div class="hqr-rank-edit-head"><span>Rank</span><span>Reached at</span><span>Benefits</span></div>
+    {{#each ranks}}<div class="hqr-rank-edit {{#if negative}}is-negative{{/if}}" data-rank-id="{{id}}"><input type="text" data-field="rank-name" value="{{name}}" aria-label="Rank name"><input type="number" step="1" data-field="rank-min" value="{{min}}" aria-label="Renown where the rank starts"><span>{{count}}</span><button type="button" data-action="remove-rank" title="Remove Rank"><i class="fa-solid fa-trash"></i></button></div>{{/each}}</div>
+    <button type="button" class="hqr-quiet" data-action="add-rank"><i class="fa-solid fa-plus"></i> Add Rank</button>
+    <p class="hqr-hint">Changing these values can take a rank away from Characters who already reached it. Grants marked “Remove on rank loss” would then leave their sheets, with a notice for you.</p>
+  </div>
+{{/if}}
+{{#if isBenefits}}
+  <div class="hqr-benefit-layout">
+    <div class="hqr-side hqr-rank-nav">{{#each ranks}}<button type="button" data-select-rank="{{id}}" class="{{#if selected}}is-active{{/if}} {{#if negative}}is-negative{{/if}}"><strong>{{name}}</strong><small>{{min}}</small><span>{{count}}</span></button>{{/each}}</div>
+    <div class="hqr-benefit-main">
+    {{#if rank}}
+      <div class="hqr-rank-heading"><h3>{{rank.name}} <small>{{#if rank.negative}}only while in this rank{{else}}Renown {{rank.min}}+{{/if}}</small></h3></div>
+      {{#each rank.blocks}}
+      <section class="hqr-panel hqr-benefit-group" data-block-id="{{id}}">
+        <div class="hqr-benefit-group-head"><strong><i class="fa-solid {{#if isGeneral}}fa-users{{else}}fa-user-shield{{/if}}"></i> {{#if isGeneral}}General{{else}}Class Specific{{/if}}</strong>
+          <select data-field="choice" aria-label="How many rewards"><option value="all">Receives all of them</option><option value="one" {{#if isChoice}}selected{{/if}}>Chooses one</option></select>
+          <button type="button" data-action="remove-block" title="Remove block"><i class="fa-solid fa-trash"></i></button></div>
+        {{#each slots}}
+        <div class="hqr-benefit-slot" data-slot="{{key}}">
+          <div class="hqr-slot-head">{{#if name}}<strong>{{name}}</strong>{{else}}<strong>Everyone</strong>{{/if}}<span class="hqr-hint">Drop Items, Feats, Features, Spells or Active Effects</span>
+            <span class="hqr-slot-add"><button type="button" data-action="add-entry" data-kind="bonus" title="Add a permanent or timed Bonus"><i class="fa-solid fa-plus"></i> Bonus</button><button type="button" data-action="add-entry" data-kind="currency" title="Add coins"><i class="fa-solid fa-plus"></i> Currency</button><button type="button" data-action="add-entry" data-kind="privilege" title="Add a narrative Privilege"><i class="fa-solid fa-plus"></i> Privilege</button></span></div>
+          {{#each entries}}
+          <div class="hqr-benefit-entry" data-entry-key="{{key}}">
+            <img src="{{img}}" alt=""><div class="hqr-entry-name"><strong title="{{name}}">{{name}}</strong><small>{{kindLabel}}{{#if detail}} · {{detail}}{{/if}}</small></div>
+            {{#if isItem}}<label class="hqr-entry-qty">Qty<input type="number" min="1" step="1" data-field="quantity" value="{{quantity}}"></label>{{else}}<span></span>{{/if}}
+            <span class="hqr-entry-options">{{#if canRemove}}<label class="hqr-inline-check"><input type="checkbox" data-field="removeOnLoss" {{#if removeOnLoss}}checked{{/if}}>Remove on rank loss</label>{{else}}<small class="hqr-hint">Never taken back</small>{{/if}}
+            <label class="hqr-inline-check" title="Players do not see this benefit until it is granted"><input type="checkbox" data-field="hidden" {{#if hidden}}checked{{/if}}>Hidden</label></span>
+            <span class="hqr-entry-buttons">{{#if isItem}}<button type="button" data-action="view-entry" title="Open source"><i class="fa-solid fa-book-open"></i></button>{{else}}<button type="button" data-action="edit-entry" title="Edit"><i class="fa-solid fa-pen"></i></button>{{/if}}<button type="button" data-action="remove-entry" title="Remove"><i class="fa-solid fa-trash"></i></button></span>
+          </div>{{/each}}
+        </div>{{/each}}
+        {{#if offline}}<p class="hqr-hint">{{offline}} class slot(s) from a disabled class or source are kept, but not shown.</p>{{/if}}
+      </section>
+      {{else}}<div class="hqr-panel"><p class="hqr-hint">Nothing here yet. Add a block for everyone, or one that depends on class.</p></div>{{/each}}
+      <div class="hqr-record-actions"><button type="button" data-action="add-block" data-type="general"><i class="fa-solid fa-plus"></i> General Block</button><button type="button" data-action="add-block" data-type="classSpecific"><i class="fa-solid fa-plus"></i> Class Specific Block</button></div>
+      {{#if noClasses}}<p class="hqr-hint">No classes are enabled. Choose them in Module Settings → World Configuration.</p>{{/if}}
+    {{else}}<p class="hqr-hint">Create a rank first.</p>{{/if}}
+    </div>
+  </div>
+{{/if}}
+{{#if isReview}}
+  {{#if warnings.length}}<div class="hqr-panel hqr-review-warnings"><h3>Worth a look</h3><ul>{{#each warnings}}<li>{{this}}</li>{{/each}}</ul></div>{{/if}}
+  <div class="hqr-panel"><h3>What each rank gives</h3>
+    {{#each ranks}}<div class="hqr-review-rank {{#if negative}}is-negative{{/if}}"><div><strong>{{name}}</strong><small>{{min}}</small></div><ul>{{#each benefits}}<li><img src="{{img}}" alt=""> {{name}}{{#if hidden}} <em title="Players do not see it until it is granted">Hidden</em>{{/if}}{{#if removeOnLoss}} <em>Leaves with the rank</em>{{/if}}</li>{{else}}<li class="hqr-hint">No benefits</li>{{/each}}</ul></div>{{/each}}
+    <p class="hqr-hint">Players see their current rank and the next one, without the Hidden benefits. Nothing is granted until you open Quartermaster.</p>
+  </div>
+{{/if}}
+</div>
+<footer class="hqr-actions"><button type="button" class="hqr-footer-left" data-action="open-journal" {{#unless isEdit}}disabled{{/unless}}><i class="fa-solid fa-book-open"></i> Journal</button>
+  {{#if previous}}<button type="button" data-step="{{previous}}"><i class="fa-solid fa-arrow-left"></i> Back</button>{{/if}}
+  <button type="button" data-action="save-close">Save &amp; Close</button><button type="button" {{#unless next}}class="hqr-primary"{{/unless}} data-action="save"><i class="fa-solid fa-floppy-disk"></i> Save</button>
+  {{#if next}}<button type="button" class="hqr-primary" data-step="{{next}}">{{nextLabel}} <i class="fa-solid fa-arrow-right"></i></button>{{/if}}</footer>
 </div>

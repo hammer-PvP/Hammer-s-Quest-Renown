@@ -1,49 +1,62 @@
 <div class="hqr-shell">
-<header class="hqr-banner"><i class="fa-solid fa-scroll"></i><div><h2>Quest Editor</h2><p>Design the Quest here; use Quest Giving & Turn-In for assignment and rewards.</p></div><span class="hqr-pill">{{statusLabel}}</span></header>
+<header class="hqr-banner"><i class="fa-solid fa-scroll"></i><div><h2>{{#if name}}{{name}}{{else}}New Quest{{/if}}</h2><p>Write it now, hand it out when the moment comes</p></div><span class="hqr-pill">{{statusLabel}}</span></header>
+<nav class="hqr-steps" aria-label="Editor steps">{{#each steps}}<button type="button" data-step="{{id}}" class="{{#if active}}is-active{{/if}} {{#if done}}is-done{{/if}}" {{#if active}}aria-current="step"{{/if}}><span>{{number}}</span> {{label}}</button>{{/each}}</nav>
 <div class="hqr-scroll">
-  <div class="hqr-two"><label>Quest Name<input name="name" type="text" value="{{name}}" placeholder="The Missing Relic"></label><label>Owner Faction<select name="factionUuid"><option value="" {{#if noOwner}}selected{{/if}}>No Faction — Independent Quest</option>{{#if missingOwner}}<option value="{{missingOwnerUuid}}" selected>Missing Faction (unresolved)</option>{{/if}}{{#each factions}}<option value="{{uuid}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}</select></label></div>
-  {{#if missingOwner}}<div class="hqr-warning">This Quest references a missing Owner Faction. It will not be converted automatically. You may retain the unresolved reference or explicitly choose No Faction or another existing Faction, even after Turn-In.</div>{{/if}}
-  <p class="hqr-hint">Owner Faction is optional. Independent Quests can still award or deduct Renown for existing Factions through the reward and failure rows. Owner Faction may be changed at any time; earned rewards, recipients, and payout history are not changed.</p>
-  <p class="hqr-hint">New Quests are saved as Unavailable without any recipients. Availability and recipients are controlled separately in Quest Manager.</p>
-  <div class="hqr-panel"><h3><i class="fa-solid fa-eye"></i> Public Quest Briefing</h3><label>Flavor Text<textarea name="flavor" rows="6" placeholder="The description players will read...">{{flavor}}</textarea></label>
-    <h4>Objectives</h4><label>Objective Tracking<select name="objectiveTracking"><option value="global" {{#unless individualTracking}}selected{{/unless}}>Shared across all Characters</option><option value="individual" {{#if individualTracking}}selected{{/if}}>Separate for each Character</option></select></label><div class="hqr-objectives hqr-list">{{#each objectives}}<div class="hqr-objective" data-objective-id="{{id}}"><input type="checkbox" {{#if done}}checked{{/if}} title="Complete"><input type="text" value="{{text}}" placeholder="Objective"><button type="button" data-action="remove-objective" title="Remove"><i class="fa-solid fa-trash"></i></button></div>{{/each}}</div>
+{{#if copied}}<div class="hqr-warning"><p><strong>{{copiedNames}}:</strong> the loss for failing is also saved as a loss for succeeding. Version 0.3.0 did this by mistake.</p><div class="hqr-record-actions"><button type="button" class="hqr-primary" data-action="fix-copied">Keep It Only on Failure</button><button type="button" data-action="keep-copied">It Is Intentional</button></div></div>{{/if}}
+{{#if isStory}}
+  <div class="hqr-two"><label>Quest Name<input name="name" type="text" value="{{name}}" placeholder="The Missing Relic"></label>
+  <label>Owner Faction<select name="factionUuid"><option value="" {{#if noOwner}}selected{{/if}}>No Faction</option>{{#if missingOwner}}<option value="{{missingOwnerUuid}}" selected>Missing Faction</option>{{/if}}{{#each factions}}<option value="{{uuid}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}</select></label></div>
+  <div class="hqr-story-meta"><label>Level from<input name="levelMin" type="number" min="1" max="30" step="1" value="{{levelMin}}" placeholder="Any"></label><label>to<input name="levelMax" type="number" min="1" max="30" step="1" value="{{levelMax}}" placeholder="Any"></label><label>Tags<input name="tags" type="text" value="{{tagText}}" placeholder="harbor, rescue, act 2"></label></div>
+  <div class="hqr-panel"><h3>What the players read</h3><textarea name="flavor" rows="9" aria-label="Story" placeholder="The story, as the players will read it…">{{flavor}}</textarea>
+    <div class="hqr-story-image">{{#if image}}<img src="{{image}}" alt="Quest image">{{/if}}<div class="hqr-file-picker-row"><input name="image" type="text" value="{{image}}" placeholder="Optional image" aria-label="Quest image path"><button type="button" data-action="browse-image"><i class="fa-solid fa-folder-open"></i> Browse</button><button type="button" data-action="clear-image" title="Remove image"><i class="fa-solid fa-xmark"></i></button></div></div></div>
+  <div class="hqr-panel hqr-private"><h3><i class="fa-solid fa-lock"></i> GM Notes</h3><textarea name="notes" rows="5" aria-label="GM Notes" placeholder="Secrets, plots, contingencies…">{{notes}}</textarea></div>
+{{/if}}
+{{#if isObjectives}}
+  <div class="hqr-panel"><h3>Objectives</h3>
+    <label>Progress<select name="objectiveTracking"><option value="global">Shared by all Characters</option><option value="individual" {{#if individualTracking}}selected{{/if}}>Separate for each Character</option></select></label>
+    <div class="hqr-objectives hqr-list">{{#each objectives}}<div class="hqr-objective" data-objective-id="{{id}}"><input type="checkbox" {{#if done}}checked{{/if}} title="Complete"><input type="text" value="{{text}}" placeholder="Objective"><button type="button" data-action="remove-objective" title="Remove"><i class="fa-solid fa-trash"></i></button></div>{{/each}}</div>
     <button type="button" class="hqr-quiet" data-action="add-objective"><i class="fa-solid fa-plus"></i> Add Objective</button>
-  </div>
-  <div class="hqr-panel"><h3><i class="fa-solid fa-gift"></i> Announced Rewards</h3>
-    {{#if claimed}}<div class="hqr-warning">At least one Character has completed this Quest. Reward definitions are locked to preserve Each payouts.</div>{{/if}}
-    <h4>Currency</h4><div class="hqr-currencies">{{#each currencies}}<label>{{label}}<input name="currency_{{id}}" type="number" value="{{value}}" min="0" step="1" {{#if ../claimed}}readonly{{/if}}></label>{{/each}}</div>
-    <h4>Items</h4><div class="hqr-item-drop" data-locked="{{claimed}}"><div class="hqr-drop-prompt"><i class="fa-solid fa-box-open"></i> Drag & Drop Items from the World or Compendiums here</div><div class="hqr-items hqr-list">{{#each items}}<div class="hqr-item-row"><div class="hqr-item-label"><img class="hqr-item-img" src="{{img}}" alt=""><span class="hqr-item-name">{{name}}</span><input type="hidden" data-field="uuid" value="{{uuid}}"></div><label class="hqr-qty">Qty.<input type="number" data-field="quantity" min="1" step="1" value="{{quantity}}" {{#if ../claimed}}readonly{{/if}}></label><button type="button" data-action="remove-item" title="Remove Item" {{#if ../claimed}}disabled{{/if}}><i class="fa-solid fa-trash"></i></button></div>{{/each}}</div></div>
-    <h4>Faction Renown Rewards</h4>
-    <div class="hqr-renown-rewards hqr-list">{{#each renownRewards}}
-      <div class="hqr-renown-reward" data-reward-id="{{id}}">
-        <label class="hqr-renown-faction">Faction<select data-field="faction" {{#if ../claimed}}disabled{{/if}}>{{#each choices}}<option value="{{uuid}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}</select></label>
-        <label class="hqr-renown-amount">Renown (+/-)<input data-field="amount" type="number" step="1" value="{{amount}}" {{#if ../claimed}}readonly{{/if}}></label>
-        <button type="button" data-action="remove-renown" title="Remove Renown reward" {{#if ../claimed}}disabled{{/if}}><i class="fa-solid fa-trash"></i></button>
-      </div>{{/each}}</div>
-    <button type="button" class="hqr-quiet" data-action="add-renown" {{#if claimed}}disabled{{/if}}><i class="fa-solid fa-plus"></i> Add Renown Reward</button>
-    <p class="hqr-hint">The recipients and reward distribution mode will be selected when the Quest is turned in.</p>
-  </div>
-  <div class="hqr-panel hqr-failure-editor">
-    <h3><i class="fa-solid fa-shield-xmark"></i> Failure Penalties <small>(Optional · GM Only)</small></h3>
-    <label class="hqr-check"><input type="checkbox" name="failurePenaltiesEnabled" {{#if failurePenaltiesEnabled}}checked{{/if}} {{#if failureClaimed}}disabled{{/if}}>Enable Failure Penalties</label>
-    {{#if failureClaimed}}<p class="hqr-warning">A Failure Turn-In was already issued; failure penalty definitions are locked to protect the records.</p>{{/if}}
-    <div class="hqr-failure-penalty-controls" {{#unless failurePenaltiesEnabled}}hidden{{/unless}}>
-      <p class="hqr-hint">On a Failed Turn-In, apply these negative Renown amounts to selected Characters and optionally represented Groups. No normal Success rewards are paid. This section is not shown in player Journals.</p>
-      <div class="hqr-failure-penalties hqr-list">{{#each failurePenalties}}
-        <div class="hqr-renown-reward hqr-failure-penalty" data-penalty-id="{{id}}">
-          <label class="hqr-renown-faction">Faction<select data-field="faction" {{#if ../failureClaimed}}disabled{{/if}}>{{#each choices}}<option value="{{uuid}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}</select></label>
-          <label class="hqr-renown-amount">Renown (negative)<input type="number" data-field="amount" max="-1" step="1" value="{{amount}}" {{#if ../failureClaimed}}readonly{{/if}}></label>
-          <button type="button" data-action="remove-failure" title="Remove penalty" {{#if ../failureClaimed}}disabled{{/if}}><i class="fa-solid fa-trash"></i></button>
-        </div>{{/each}}</div>
-      <button type="button" class="hqr-quiet" data-action="add-failure" {{#if failureClaimed}}disabled{{/if}}><i class="fa-solid fa-plus"></i> Add Failure Penalty</button>
-      <h4>Currency forfeited on Failure (per Character)</h4>
-      <div class="hqr-currencies">{{#each failureCurrencies}}<label>{{label}}<input name="failureCurrency_{{id}}" type="number" min="0" step="1" value="{{value}}" {{#if ../failureClaimed}}readonly{{/if}}></label>{{/each}}</div>
-      <h4>Items forfeited on Failure (per Character)</h4>
-      <p class="hqr-hint">Matching Items must exist in every selected Character's inventory. A penalty never removes unrelated or ambiguous Items.</p>
-      <div class="hqr-item-drop hqr-failure-item-drop"><div class="hqr-drop-prompt">Drop Item definitions for forfeiture</div><div class="hqr-failure-item-list hqr-items hqr-list">{{#each failureItems}}<div class="hqr-item-row"><div class="hqr-item-label"><img class="hqr-item-img" src="{{img}}" alt=""><span class="hqr-item-name">{{name}}</span><input type="hidden" data-field="uuid" value="{{uuid}}"></div><label class="hqr-qty">Qty.<input data-field="quantity" type="number" min="1" step="1" value="{{quantity}}" {{#if ../failureClaimed}}readonly{{/if}}></label><button type="button" data-action="remove-item" {{#if ../failureClaimed}}disabled{{/if}}><i class="fa-solid fa-trash"></i></button></div>{{/each}}</div></div>
-    </div>
-  </div>
-  <div class="hqr-panel hqr-private"><h3><i class="fa-solid fa-lock"></i> GM Only</h3><label>Private Notes<textarea name="notes" rows="7" placeholder="Secrets, plots and GM-only notes...">{{notes}}</textarea></label><p class="hqr-hint">Separate private Journal page, unavailable to players.</p></div>
+    <p class="hqr-hint">Checking every objective does not finish the Quest. You decide that at the Turn-In.</p></div>
+{{/if}}
+{{#if isRewards}}
+  {{#if claimed}}<div class="hqr-warning">Somebody already completed this Quest, so its rewards are locked.</div>{{/if}}
+  <div class="hqr-panel"><h3>Coins</h3><div class="hqr-currencies">{{#each currencies}}<label>{{label}}<input name="currency_{{id}}" type="number" value="{{value}}" min="0" step="1" {{#if ../claimed}}readonly{{/if}}></label>{{/each}}</div>
+    <label class="hqr-inline-check"><input type="checkbox" name="currencyHidden" {{#if currencyHidden}}checked{{/if}}>Hidden until delivery</label></div>
+  <div class="hqr-panel"><h3>Items</h3><div class="hqr-item-drop" data-item-drop="items"><div class="hqr-drop-prompt"><i class="fa-solid fa-box-open"></i> Drop Items from the World or a Compendium</div>
+    {{#each items}}<div class="hqr-item-row hqr-reward-item" data-list="items" data-index="{{index}}"><div class="hqr-item-label"><img class="hqr-item-img" src="{{img}}" alt=""><span class="hqr-item-name">{{name}}</span></div><label class="hqr-inline-check"><input type="checkbox" data-field="hidden" {{#if hidden}}checked{{/if}}>Hidden</label><label class="hqr-qty">Qty<input type="number" data-field="quantity" min="1" step="1" value="{{quantity}}" {{#if ../claimed}}readonly{{/if}}></label><button type="button" data-action="remove-item" title="Remove Item" {{#if ../claimed}}disabled{{/if}}><i class="fa-solid fa-trash"></i></button></div>{{/each}}</div>
+    <p class="hqr-hint">At the Turn-In you choose whether everyone gets a copy or each Item goes to one Character.</p></div>
+{{/if}}
+{{#if isFactions}}
+  <div class="hqr-panel"><h3>How each Faction reacts</h3>
+    {{#if hasFactions}}
+    <div class="hqr-list"><div class="hqr-faction-row hqr-faction-row-head"><span>Faction</span><span>On success</span><span>On failure</span><span>Hidden</span><span></span></div>
+    {{#each rows}}<div class="hqr-faction-row" data-index="{{index}}">
+      <select data-field="faction" aria-label="Faction" {{#if fixed}}disabled{{/if}}>{{#if missing}}<option value="{{factionUuid}}" selected>Missing Faction</option>{{/if}}{{#each choices}}<option value="{{uuid}}" {{#if selected}}selected{{/if}} {{#if taken}}disabled{{/if}}>{{name}}</option>{{/each}}</select>
+      <input type="number" step="1" data-field="success" value="{{success}}" aria-label="Renown on success" {{#if successLocked}}readonly{{/if}}>
+      <input type="number" step="1" data-field="failure" value="{{failure}}" aria-label="Renown on failure" {{#if failureLocked}}readonly{{/if}}>
+      <input type="checkbox" data-field="hidden" title="Players do not see the success change until delivery" {{#if hidden}}checked{{/if}}>
+      <button type="button" data-action="remove-row" title="Remove Faction" {{#if fixed}}disabled{{/if}}><i class="fa-solid fa-trash"></i></button></div>{{/each}}</div>
+    <button type="button" class="hqr-quiet" data-action="add-row" {{#unless canAddRow}}disabled{{/unless}}><i class="fa-solid fa-plus"></i> Add Faction</button>
+    <p class="hqr-hint">Use positive or negative numbers in either column, and 0 for no change. Players never see the failure column.</p>
+    {{else}}<p class="hqr-hint">There are no Factions yet. This step is optional.</p>{{/if}}
+    <label class="hqr-inline-check"><input type="checkbox" name="failurePenaltiesEnabled" {{#if failurePenaltiesEnabled}}checked{{/if}} {{#if failureClaimed}}disabled{{/if}}>Apply the consequences of failure</label></div>
+  {{#if failureClaimed}}<div class="hqr-warning">Somebody already failed this Quest, so the failure column and forfeits are locked.</div>{{/if}}
+  <details class="hqr-panel" {{#if hasForfeits}}open{{/if}}><summary>Coins and Items lost on failure</summary>
+    <div class="hqr-currencies">{{#each failureCurrencies}}<label>{{label}}<input name="failureCurrency_{{id}}" type="number" min="0" step="1" value="{{value}}" {{#if ../failureClaimed}}readonly{{/if}}></label>{{/each}}</div>
+    <div class="hqr-item-drop" data-item-drop="failureItems"><div class="hqr-drop-prompt">Drop Items each failing Character must give up</div>{{#each failureItems}}<div class="hqr-item-row" data-list="failureItems" data-index="{{index}}"><div class="hqr-item-label"><img class="hqr-item-img" src="{{img}}" alt=""><span class="hqr-item-name">{{name}}</span></div><label class="hqr-qty">Qty<input data-field="quantity" type="number" min="1" step="1" value="{{quantity}}" {{#if ../failureClaimed}}readonly{{/if}}></label><button type="button" data-action="remove-item" title="Remove Item" {{#if ../failureClaimed}}disabled{{/if}}><i class="fa-solid fa-trash"></i></button></div>{{/each}}</div>
+    <p class="hqr-hint">Each Character needs exactly one matching stack. You can skip this part at the Turn-In.</p></details>
+{{/if}}
+{{#if isReview}}
+  {{#if review.warnings.length}}<div class="hqr-panel hqr-review-warnings"><h3>Worth a look</h3><ul>{{#each review.warnings}}<li>{{this}}</li>{{/each}}</ul></div>{{/if}}
+  <div class="hqr-panel"><h3>{{name}}</h3><p class="hqr-hint">{{review.owner}} · Level: {{review.level}}{{#if tagText}} · {{tagText}}{{/if}}</p>{{#if image}}<img class="hqr-review-image" src="{{image}}" alt="">{{/if}}<p class="hqr-review-story">{{flavor}}</p>
+    {{#if objectives.length}}<h4>Objectives</h4><ul>{{#each objectives}}<li>{{text}}</li>{{/each}}</ul>{{/if}}
+    <h4>Rewards</h4><ul>{{#if review.coins}}<li>{{review.coins}}{{#if currencyHidden}} <em>Hidden</em>{{/if}}</li>{{/if}}{{#each items}}<li>{{name}} ×{{quantity}}{{#if hidden}} <em>Hidden</em>{{/if}}</li>{{/each}}</ul>
+    {{#if review.renown.length}}<div class="hqr-faction-row hqr-faction-row-head"><span>Faction</span><span>On success</span><span>On failure</span></div>{{#each review.renown}}<div class="hqr-faction-row"><span>{{name}}{{#if hidden}} <em>Hidden</em>{{/if}}</span><span class="{{#if successBad}}hqr-negative{{else}}hqr-positive{{/if}}">{{success}}</span><span class="{{#if failureBad}}hqr-negative{{else}}hqr-positive{{/if}}">{{failure}}</span></div>{{/each}}{{/if}}</div>
+  {{#if isDraft}}<div class="hqr-panel"><p>Ready? <strong>Available</strong> puts it in your Quest bank. Players see it only after you give it to their Characters.</p><button type="button" class="hqr-quiet hqr-primary" data-action="save-available"><i class="fa-solid fa-box-archive"></i> Save &amp; Make Available</button></div>{{/if}}
+{{/if}}
 </div>
-<footer class="hqr-actions"><button type="button" data-action="open-journal" {{#unless isEdit}}disabled{{/unless}}>Open Journal</button><button type="button" data-action="manage"><i class="fa-solid fa-list-check"></i> Quest Manager</button><button type="button" class="hqr-primary" data-action="save"><i class="fa-solid fa-floppy-disk"></i> Save Quest</button></footer>
+<footer class="hqr-actions"><button type="button" class="hqr-footer-left" data-action="open-journal" {{#unless isEdit}}disabled{{/unless}}><i class="fa-solid fa-book-open"></i> Journal</button>
+  {{#if previous}}<button type="button" data-step="{{previous}}"><i class="fa-solid fa-arrow-left"></i> Back</button>{{/if}}
+  <button type="button" data-action="save-close">Save &amp; Close</button><button type="button" {{#unless next}}class="hqr-primary"{{/unless}} data-action="save"><i class="fa-solid fa-floppy-disk"></i> Save</button>
+  {{#if next}}<button type="button" class="hqr-primary" data-step="{{next}}">{{nextLabel}} <i class="fa-solid fa-arrow-right"></i></button>{{/if}}</footer>
 </div>

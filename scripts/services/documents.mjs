@@ -1,6 +1,6 @@
-import {normalizeFactionRanks} from "./rank-benefits.mjs";
+import {normalizeFactionRanks,splitHiddenBenefits} from "./rank-benefits.mjs";
 import {DEFAULT_FOLDER_NAMES,FOLDER_FIELDS,getFolderColors,getFolderNames,getFolderIds,saveFolderIds,validateFolderNames} from "./folder-settings.mjs";
-import {ID,FOLDER_FACTIONS,FOLDER_QUESTS,LEGACY_FOLDER_FACTIONS,LEGACY_FOLDER_QUESTS,DEFAULT_RANKS,assertGM,esc,htmlText,factions,ownerUsers,eligible,groupMembers,CURRENCIES} from "../constants.mjs";
+import {ID,FOLDER_FACTIONS,FOLDER_QUESTS,LEGACY_FOLDER_FACTIONS,LEGACY_FOLDER_QUESTS,DEFAULT_RANKS,assertGM,esc,htmlText,factions,ownerUsers,eligible,groupMembers,CURRENCIES,STATUS_LABELS,signed} from "../constants.mjs";
 
 export const COLORS = Object.freeze({questRoot:"#ab960d",questCategory:"#776809",factionRoot:"#890b1e"}); // legacy defaults, kept for API compatibility
 export const GM_ONLY_FOLDER = "GM Only";
@@ -168,28 +168,39 @@ function sortedRanks(ranks) {
   return normalizeFactionRanks(ranks);
 }
 function factionHTML(name, description, image, ranks) {
-  return `<section class="hqr-journal"><h1>${esc(name)}</h1>${image?`<figure class="hqr-faction-media"><img class="hqr-faction-art" src="${esc(image)}" alt="${esc(name)}"></figure>`:""}<div>${htmlText(description)}</div><h2>Renown Ranks</h2><table><thead><tr><th>Rank</th><th>Minimum Renown</th></tr></thead><tbody>${ranks.map(r=>`<tr><td>${esc(r.name)}</td><td>${r.min}</td></tr>`).join("")}</tbody></table></section>`;
+  return `<section class="hqr-journal"><h1>${esc(name)}</h1>${image?`<figure class="hqr-faction-media"><img class="hqr-faction-art" src="${esc(image)}" alt="${esc(name)}"></figure>`:""}<div>${htmlText(description)}</div><h2>Renown Ranks</h2><table><thead><tr><th>Rank</th><th>Renown</th></tr></thead><tbody>${ranks.map(r=>`<tr><td>${esc(r.name)}</td><td>${r.min}</td></tr>`).join("")}</tbody></table></section>`;
+}
+export function questLevelLabel(data){
+  const min=data?.levelMin,max=data?.levelMax;
+  if(min&&max)return min===max?String(min):`${min}–${max}`;
+  return min?`${min}+`:max?`up to ${max}`:"";
+}
+export async function refreshQuestPage(doc){
+  await setPage(doc,false,"Quest Briefing",questHTML(doc.name,doc.flags[ID]));
 }
 export function questHTML(name,data) {
-  const status=String(data.status??"available").replaceAll("-"," ");
+  const status=STATUS_LABELS[data.status]??"Available";
+  const levels=questLevelLabel(data);
+  // Hidden rewards are announced only once somebody has received them.
+  const revealed=(data.payouts??[]).length>0;
   const objectives=(data.objectives??[]).map(o=>`<li>${data.objectiveTracking!=="individual"&&o.done?"☑":"☐"} ${esc(o.text)}</li>`).join("");
   const rewards=[];
   const currency=CURRENCIES.filter(k=>Number(data.currency?.[k])>0).map(k=>`${Number(data.currency[k])} ${k.toUpperCase()}`).join(", ");
-  if (currency) rewards.push(`<li><strong>Currency:</strong> ${esc(currency)}</li>`);
+  if (currency && (revealed||!data.currencyHidden)) rewards.push(`<li><strong>Currency:</strong> ${esc(currency)}</li>`);
   for (const item of (data.items??[])) {
-    if (!item.uuid) continue;
+    if (!item.uuid || (item.hidden&&!revealed)) continue;
     // Foundry's native UUID enrichment creates inline links with Item previews where supported.
     rewards.push(`<li><strong>Item:</strong> @UUID[${esc(item.uuid)}]{${esc(item.name||"Item")}} × ${Math.max(1,Number(item.quantity)||1)}</li>`);
   }
   for (const reward of (data.renownRewards??[])) {
     const affected=getFaction(reward.factionUuid);
     const amount=Number(reward.amount);
-    if (!affected || !Number.isInteger(amount) || amount===0) continue;
-    rewards.push(`<li><strong>Renown:</strong> ${amount>0?"+":""}${amount} — ${esc(affected.name)}</li>`);
+    if (!affected || !Number.isInteger(amount) || amount===0 || (reward.hidden&&!revealed)) continue;
+    rewards.push(`<li><strong>Renown:</strong> ${signed(amount)} — ${esc(affected.name)}</li>`);
   }
   const names = (data.assignees??[]).map(id=>game.actors.get(id)?.name).filter(Boolean);
   const assigned = names.join(", ") || "Not yet assigned";
-  return `<section class="hqr-journal"><h1>${esc(name)}</h1><p class="hqr-journal-subtitle">${esc(questFactionLabel(data.factionUuid))} · ${esc(status)}</p><h2>Quest Briefing</h2><div>${htmlText(data.flavor??"")}</div><h2>Objectives</h2><ul>${objectives||"<li>No objectives listed.</li>"}</ul><h2>Accepted By</h2><p>${esc(assigned)}</p><h2>Rewards</h2><ul>${rewards.join("")||"<li>No announced rewards.</li>"}</ul></section>`;
+  return `<section class="hqr-journal"><h1>${esc(name)}</h1><p class="hqr-journal-subtitle">${esc(questFactionLabel(data.factionUuid))} · ${esc(status)}</p>${data.image?`<figure class="hqr-quest-media"><img src="${esc(data.image)}" alt="${esc(name)}"></figure>`:""}${levels?`<p class="hqr-journal-level">Suggested level: ${esc(levels)}</p>`:""}<div class="hqr-quest-story">${htmlText(data.flavor??"")}</div><h2>Objectives</h2><ul>${objectives||"<li>No objectives listed.</li>"}</ul><h2>Accepted By</h2><p>${esc(assigned)}</p><h2>Rewards</h2><ul>${rewards.join("")||"<li>No announced rewards.</li>"}</ul></section>`;
 }
 async function setPage(doc, gmOnly, name, html) {
   const page=docPage(doc,gmOnly);
@@ -212,45 +223,60 @@ export async function saveFaction(doc, {name,description,image,notes,ranks}) {
   assertGM();
   if (!name?.trim()) throw new Error("Faction name is required.");
   const root=(await roots()).factions;
-  const fields={description:String(description??""),image:String(image??""),ranks:sortedRanks(ranks)};
+  const {ranks:publicRanks,secrets}=splitHiddenBenefits(sortedRanks(ranks));
+  const fields={description:String(description??""),image:String(image??""),ranks:publicRanks};
   if (!doc) {
     doc = await JournalEntry.create({name:name.trim(),folder:root.id,ownership:{default:OWN_NONE},
-      flags:{[ID]:{kind:"faction",...fields}},pages:[pageText("Faction Profile",factionHTML(name,fields.description,fields.image,fields.ranks)),pageText("GM Notes",htmlText(notes),true)]});
+      flags:{[ID]:{kind:"faction",...fields}},pages:[pageText("Faction Profile",factionHTML(name,fields.description,fields.image,fields.ranks)),{...pageText("GM Notes",htmlText(notes),true),flags:{[ID]:{gmOnly:true,secrets}}}]});
   } else {
     if (doc.getFlag(ID,"kind")!=="faction") throw new Error("Not a managed Faction.");
+    // Private definitions are written first: an interruption can never lose them.
+    await setPage(doc,true,"GM Notes",htmlText(notes));
+    const page=await privatePage(doc);
+    if(JSON.stringify(page.getFlag(ID,"secrets")??{})!==JSON.stringify(secrets))
+      await page.update({[`flags.${ID}.secrets`]:foundry.data.operators.ForcedReplacement.create(secrets)});
     await doc.update({name:name.trim(),folder:root.id,ownership:{default:OWN_NONE},[`flags.${ID}.description`]:fields.description,[`flags.${ID}.image`]:fields.image,[`flags.${ID}.ranks`]:fields.ranks});
     await setPage(doc,false,"Faction Profile",factionHTML(name,fields.description,fields.image,fields.ranks));
-    await setPage(doc,true,"GM Notes",htmlText(notes));
   }
   await privatePage(doc);
   await reconcileAccess();
   return doc;
 }
+/** A 0.3.0 editor defect stored failure penalties a second time as success rewards.
+ * That version could never save the same Faction on both sides on purpose, so an
+ * equal negative pair on a Quest it saved is a copy. Nothing is changed silently.
+ */
+export function copiedPenalties(data){
+  if(Number(data?.definitionVersion)>=4)return [];
+  const failure=new Map((data?.failurePenalties??[]).map(r=>[r.factionUuid,Number(r.amount)]));
+  return (data?.renownRewards??[]).filter(r=>Number(r.amount)<0&&failure.get(r.factionUuid)===Number(r.amount)).map(r=>r.id);
+}
+const renownRow=row=>({
+  id:String(row.id??"").trim()||foundry.utils.randomID(),factionUuid:String(row.factionUuid??""),
+  amount:Number(row.amount),...(row.hidden?{hidden:true}:{})
+});
+/** Order and presentation are not part of what was paid. */
+const renownTerms=rows=>JSON.stringify((rows??[]).map(r=>[String(r.id),r.factionUuid,Number(r.amount)]).sort((a,b)=>a[0]<b[0]?-1:1));
+const itemTerms=rows=>JSON.stringify((rows??[]).map(r=>[r.uuid,Number(r.quantity)]));
+const level=value=>{const n=Math.trunc(Number(value));return value!==""&&value!==null&&value!==undefined&&n>=1&&n<=30?n:null;};
 export async function saveQuest(doc, {name,notes,...data}) {
   assertGM();
   if (!name?.trim()) throw new Error("Quest name is required.");
   const rewardRows=Array.isArray(data.renownRewards)?data.renownRewards:[];
   const seen=new Set();
-  const renownRewards=rewardRows.map(row=>({
-    id:String(row.id??"").trim() || foundry.utils.randomID(),
-    factionUuid:String(row.factionUuid??""),
-    amount:Number(row.amount)
-  }));
+  const renownRewards=rewardRows.map(renownRow);
   for(const reward of renownRewards){
     if(!getFaction(reward.factionUuid))throw new Error("Choose an existing Faction for each Renown reward.");
     if(!Number.isInteger(reward.amount))throw new Error("Renown values must be whole numbers.");
     if(seen.has(reward.factionUuid))throw new Error("Each Faction may appear only once in Renown rewards.");
     seen.add(reward.factionUuid);
   }
-  const failurePenalties=(Array.isArray(data.failurePenalties)?data.failurePenalties:[]).map(row=>({
-    id:String(row.id??"").trim() || foundry.utils.randomID(),
-    factionUuid:String(row.factionUuid??""),amount:Number(row.amount)
-  }));
+  const failurePenalties=(Array.isArray(data.failurePenalties)?data.failurePenalties:[]).map(renownRow);
   const failureSeen=new Set();
   for(const row of failurePenalties){
-    if(!getFaction(row.factionUuid))throw new Error("Choose an existing Faction for each Failure Penalty.");
-    if(!Number.isSafeInteger(row.amount)||row.amount>=0)throw new Error("Failure Renown penalties must be negative whole numbers.");
-    if(failureSeen.has(row.factionUuid))throw new Error("Each Faction may appear only once in Failure Penalties.");
+    if(!getFaction(row.factionUuid))throw new Error("Choose an existing Faction for each Failure change.");
+    if(!Number.isSafeInteger(row.amount)||row.amount===0)throw new Error("Failure Renown must be a whole number other than zero.");
+    if(failureSeen.has(row.factionUuid))throw new Error("Each Faction may appear only once in the On failure column.");
     failureSeen.add(row.factionUuid);
   }
   const failureEnabled=Boolean(data.failurePenaltiesEnabled);
@@ -259,10 +285,10 @@ export async function saveQuest(doc, {name,notes,...data}) {
   if((doc?.getFlag(ID,"failurePayouts")??[]).length || doc?.getFlag(ID,"activeFailureTurnIn")){
     const orig=doc.flags[ID];
     if(failureEnabled!==Boolean(orig.failurePenaltiesEnabled) ||
-      JSON.stringify(failurePenalties)!==JSON.stringify(orig.failurePenalties??[]) ||
+      renownTerms(failurePenalties)!==renownTerms(orig.failurePenalties) ||
       JSON.stringify(normalizedFailureCurrency)!==JSON.stringify(normalizeCurrency(orig.failureCurrency)) ||
-      JSON.stringify(data.failureItems??[])!==JSON.stringify(orig.failureItems??[]))
-      throw new Error("Failure Penalties already issued; penalty definitions are locked.");
+      itemTerms(data.failureItems)!==itemTerms(orig.failureItems))
+      throw new Error("A failure was already recorded; failure definitions are locked.");
   }
   const ownerUuid=questOwnerUuid(data.factionUuid);
   // None is a legitimate selection; an unresolved nonempty UUID is not.
@@ -276,15 +302,17 @@ export async function saveQuest(doc, {name,notes,...data}) {
   // No historical ledgers, recipients or payment definitions are rewritten.
   if((doc?.getFlag(ID,"payouts")??[]).length || doc?.getFlag(ID,"activeTurnIn")) {
     const orig=doc.flags[ID];
-    const normalizedItems=rows=>(rows??[]).map(({uuid,quantity})=>({uuid,quantity:Number(quantity)}));
-    if(JSON.stringify(data.currency??{})!==JSON.stringify(orig.currency??{}) ||
-       JSON.stringify(normalizedItems(data.items))!==JSON.stringify(normalizedItems(orig.items)) ||
-       JSON.stringify(renownRewards)!==JSON.stringify(orig.renownRewards??[]))
+    if(JSON.stringify(normalizeCurrency(data.currency))!==JSON.stringify(normalizeCurrency(orig.currency)) ||
+       itemTerms(data.items)!==itemTerms(orig.items) ||
+       renownTerms(renownRewards)!==renownTerms(orig.renownRewards))
       throw new Error("Rewards have already been issued; reward definitions are locked.");
   }
   const folder = await questFolder(faction,doc?.getFlag(ID,"status")??"unavailable");
   const normalized={
     factionUuid:ownerUuid, status:doc?.getFlag(ID,"status")??"unavailable", flavor:String(data.flavor??""),
+    image:String(data.image??"").trim(), levelMin:level(data.levelMin), levelMax:level(data.levelMax),
+    tags:[...new Set((Array.isArray(data.tags)?data.tags:[]).map(t=>String(t).trim()).filter(Boolean))].slice(0,20),
+    currencyHidden:!!data.currencyHidden, definitionVersion:Number(data.definitionVersion)||0,
     assignment:doc?.getFlag(ID,"assignment")==="individual"?"individual":"none",
     assignees:doc?.getFlag(ID,"assignees")??[], progress:doc?.getFlag(ID,"progress")??{},
     payouts:doc?.getFlag(ID,"payouts")??[], groupAwards:doc?.getFlag(ID,"groupAwards")??{},

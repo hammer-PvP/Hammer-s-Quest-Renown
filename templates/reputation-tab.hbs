@@ -1,26 +1,20 @@
-<section class="tab hqr-native-reputation {{tab.cssClass}}" data-tab="{{tab.id}}" data-group="{{tab.group}}">
- <div class="hqr-sheet-reputation-content">
-  <header class="hqr-reputation-head">
-   <h2><img src="modules/hammer-s-quest-renown/assets/book-feather.svg" class="hqr-identity-icon" alt=""> Reputation</h2>
-   {{#if hqr.isGM}}<button type="button" class="hqr-open-reputation" data-hqr-actor-id="{{hqr.actorId}}" aria-label="Manage Renown"><i class="fa-solid fa-sliders"></i> Manage</button>{{/if}}
-  </header>
-  <div class="hqr-renown-scroll" role="region" aria-label="Faction reputation table" tabindex="0">
-   <div class="hqr-renown-table" role="table">
-    <div class="hqr-renown-row hqr-renown-row--head" role="row">
-     <span class="hqr-renown-name" role="columnheader">Faction</span>
-     <span class="hqr-renown-rank" role="columnheader">Rank</span>
-     <span class="hqr-renown-total" role="columnheader">Renown</span>
-    </div>
-    {{#each hqr.rows}}
-    <div class="hqr-renown-row" role="row">
-     <span class="hqr-renown-name" role="cell" title="{{name}}">{{name}}</span>
-     <span class="hqr-renown-rank" role="cell" title="{{rank}}">{{rank}}</span>
-     <span class="hqr-renown-current" role="cell">{{current}}</span>
-     <span class="hqr-renown-slash" aria-hidden="true">/</span>
-     <span class="hqr-renown-max" role="cell">{{max}}</span>
-    </div>{{else}}<div class="hqr-renown-empty" role="row">No reputation recorded yet.</div>{{/each}}
-   </div>
-  </div>
-  <p class="hqr-sheet-hint">{{#if hqr.isGroup}}Only this Group Actor's collective Renown is displayed.{{else}}Only this Character's personal Renown is displayed.{{/if}} Only the GM can modify Renown.</p>
- </div>
-</section>
+{{#if hqr.tidy}}<div class="hqr-native-reputation">{{else}}<section class="tab hqr-native-reputation {{tab.cssClass}}" data-tab="{{tab.id}}" data-group="{{tab.group}}">{{/if}}
+<div class="hqr-sheet-reputation-content">
+  {{#if hqr.isGM}}<header class="hqr-reputation-head">{{#if hqr.canRedeem}}<button type="button" data-hqr-action="redeem" data-hqr-actor-id="{{hqr.actorId}}"><i class="fa-solid fa-warehouse"></i> Quartermaster{{#if hqr.attention}} <span class="hqr-asterisk" title="Something left this sheet: review it">*</span>{{/if}}</button>{{/if}}<button type="button" class="hqr-open-reputation" data-hqr-action="adjust" data-hqr-actor-id="{{hqr.actorId}}"><i class="fa-solid fa-sliders"></i> Adjust Renown</button></header>{{/if}}
+  {{#each hqr.cards}}
+  <article class="hqr-faction-card {{#if negative}}is-negative{{/if}}">
+    <div class="hqr-card-head">{{#if image}}<img class="hqr-card-emblem" src="{{image}}" alt="">{{else}}<span class="hqr-card-emblem is-empty"><i class="fa-solid fa-shield-halved"></i></span>{{/if}}
+      <div class="hqr-card-title"><strong title="{{name}}">{{name}}</strong><span>{{rank}}</span></div>
+      <div class="hqr-card-progress"><div class="hqr-card-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{progress}}" aria-label="Progress to the next rank"><span style="width:{{progress}}%"></span></div><small>{{#if next}}{{next}} at {{nextMin}}{{else}}Last rank reached{{/if}}</small></div>
+      <strong class="hqr-card-value" title="Renown">{{value}}</strong>
+      {{#if @root.hqr.isGM}}<div class="hqr-card-actions"><button type="button" class="hqr-icon-button" data-hqr-action="adjust" data-hqr-actor-id="{{@root.hqr.actorId}}" data-faction-uuid="{{uuid}}" title="Adjust Renown" aria-label="Adjust Renown: {{name}}"><i class="fa-solid fa-sliders"></i></button>{{#if @root.hqr.canRedeem}}<button type="button" class="hqr-icon-button" data-hqr-action="redeem" data-hqr-actor-id="{{@root.hqr.actorId}}" data-faction-uuid="{{uuid}}" title="Redeem in Quartermaster" aria-label="Redeem: {{name}}"><i class="fa-solid fa-warehouse"></i></button>{{/if}}</div>{{/if}}</div>
+    {{#if granted.length}}<div class="hqr-card-row"><small>Active</small>{{#each granted}}<span class="hqr-chip-item" title="{{name}}{{#if kind}} · {{kind}}{{/if}}{{#if choice}} · one of several{{/if}}{{#if detail}} · {{detail}}{{/if}}"><img src="{{img}}" alt="">{{name}}{{#if hidden}} <em>Hidden</em>{{/if}}</span>{{/each}}</div>{{/if}}
+    {{#if current.length}}<div class="hqr-card-row"><small>To redeem</small>{{#each current}}<span class="hqr-chip-item is-dim" title="{{name}}{{#if kind}} · {{kind}}{{/if}}{{#if choice}} · one of several{{/if}}{{#if detail}} · {{detail}}{{/if}}"><img src="{{img}}" alt="">{{name}}{{#if hidden}} <em>Hidden</em>{{/if}}</span>{{/each}}</div>{{/if}}
+    {{#if upcoming.length}}<div class="hqr-card-row"><small>In {{next}}</small>{{#each upcoming}}<span class="hqr-chip-item is-dim" title="{{name}}{{#if kind}} · {{kind}}{{/if}}{{#if choice}} · one of several{{/if}}{{#if detail}} · {{detail}}{{/if}}"><img src="{{img}}" alt="">{{name}}{{#if hidden}} <em>Hidden</em>{{/if}}</span>{{/each}}</div>{{/if}}
+    {{#if quests.length}}<div class="hqr-card-row"><small>Quests</small>{{#each quests}}<span class="hqr-card-quest"><a data-hqr-action="open-quest" data-quest-id="{{id}}">{{name}}</a>{{#if @root.hqr.isGM}}<button type="button" class="hqr-icon-button" data-hqr-action="turnin" data-quest-id="{{id}}" data-hqr-actor-id="{{@root.hqr.actorId}}" title="Turn-In" aria-label="Turn-In: {{name}}"><i class="fa-solid fa-flag-checkered"></i></button>{{/if}}</span>{{/each}}</div>{{/if}}
+  </article>
+  {{else}}<p class="hqr-sheet-hint">No Faction knows {{#if hqr.isGroup}}this Group{{else}}this Character{{/if}} yet.</p>{{/each}}
+  {{#if hqr.otherQuests.length}}<article class="hqr-faction-card"><div class="hqr-card-row"><small>Other Quests</small>{{#each hqr.otherQuests}}<span class="hqr-card-quest"><a data-hqr-action="open-quest" data-quest-id="{{id}}">{{name}}</a>{{#if @root.hqr.isGM}}<button type="button" class="hqr-icon-button" data-hqr-action="turnin" data-quest-id="{{id}}" data-hqr-actor-id="{{@root.hqr.actorId}}" title="Turn-In" aria-label="Turn-In: {{name}}"><i class="fa-solid fa-flag-checkered"></i></button>{{/if}}</span>{{/each}}</div></article>{{/if}}
+  {{#if hqr.isGroup}}<p class="hqr-sheet-hint">This is the Group's own Renown. Each Character has a separate one.</p>{{/if}}
+</div>
+{{#if hqr.tidy}}</div>{{else}}</section>{{/if}}

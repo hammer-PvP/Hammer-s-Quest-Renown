@@ -4,17 +4,19 @@ Manage Quests, Factions, Renown, and rank benefits for **Foundry Virtual Tableto
 
 ## Features
 
-- **Factions and ranks:** create Faction profiles, configure Renown thresholds, and organize General and Class Specific benefits.
-- **Rank reward redemption:** drag Items, Feats, Features, and Spells into rank benefit blocks, configure cumulative or choose-one alternatives, and use the GM-controlled redemption menu to review and grant unlocked rewards. Reaching a rank never grants a reward automatically.
-- **Quests:** create Quests with or without an owner Faction, distribute them to Characters, and record individual Accepted, Completed, or Failed outcomes.
+- **Factions and ranks:** build each Faction in four steps, with its own Renown thresholds and benefits per rank.
+- **Rank benefits:** Items, Feats, Features, Spells, bonuses, currency, and privileges, for everyone or per class. Reaching a rank never grants anything automatically.
+- **Quartermaster:** a GM window that lists the benefits waiting for each Character and grants them when the story allows.
+- **Rank loss:** choose per benefit whether it leaves the sheet when the rank is lost. The GM is always notified.
+- **Quests:** write them ahead of time as Drafts, filter them by level and tag, give them to Characters, and record individual results.
 - **Objectives:** choose shared progress or separate progress for each assigned Character. The GM manages completion; players can view their personal progress in the Quest Journal.
-- **Individual rewards:** customize currency, Item quantities, and Renown for each selected Character during Success Turn-In. Represented Groups may receive separate Renown when explicitly selected.
-- **Failure penalties:** apply negative Renown and optionally forfeit currency or matching inventory Items. Undo Failure records compensating changes and restores recorded forfeitures.
+- **One Turn-In window:** mark who succeeded and who failed, divide coins and Items, check the preview, and confirm.
+- **Consequences:** each Faction can gain or lose Renown on success and on failure. Failure can also take coins or Items. Undo Failure restores what was recorded.
 - **Undo Success:** reverse a completed Turn-In after checking whether the paid currency and original awarded Items can be recovered safely. Renown corrections are recorded without erasing the original history.
-- **Duplicate Quest:** make a reusable, unavailable copy without importing participants or payout history.
+- **Duplicate Quest:** make a reusable Draft copy without importing participants or payout history.
 - **Quest & Faction Library:** export and import reusable definitions as JSON between Worlds, including referenced Item sources when possible.
-- **Reputation Manager and sheet integration:** view and adjust personal or Group Renown. Supported native D&D5e sheets include a Reputation tab.
-- **Journal organization:** GM Only, Active, and Finished folders track the Quest's global administrative status without altering individual outcomes.
+- **Reputation Manager and sheet integration:** view and adjust personal or Group Renown. The Reputation tab appears on the native D&D5e sheets and on Tidy 5e Sheets.
+- **Journal organization:** GM Only, Active, and Finished folders follow the Quest's overall state without altering individual outcomes.
 - **Protected deletion:** delete disposable Quests only when no final results, payments, or pending transactions block deletion.
 
 ## Compatibility
@@ -23,7 +25,8 @@ Manage Quests, Factions, Renown, and rank benefits for **Foundry Virtual Tableto
 | --- | --- |
 | Foundry Virtual Tabletop | V14, minimum build `14.367` |
 | D&D5e game system | Minimum `6.0.0`; intended range through `6.1.x` |
-| Additional modules | Character Builder is not required |
+| Tidy 5e Sheets | Optional |
+| Other modules | None required |
 
 Compatibility shown here describes the manifest's allowed range. Always back up your World and test new Foundry and D&D5e versions before using them in a live campaign.
 
@@ -39,24 +42,37 @@ The module's Reputation system is **independent of the D&D5e 6.1 native Faction/
    ```
 
 3. Enable **Hammer's Quest & Renown** in your D&D5e World.
-4. As GM, open the **Journal Directory**. Its HQR controls appear in a separate row under Foundry's Create Entry and Create Folder buttons: **Factions**, **Quest Manager**, and the icon-only **Renown** control.
+4. As GM, open the **Journal Directory**. Four buttons appear under Foundry's own: **Factions**, **Quest Manager**, **Renown**, and **Quartermaster**.
 
 For manual installation, place the contents of the release ZIP in `Data/modules/hammer-s-quest-renown/`, with `module.json` directly inside that folder. Close Foundry and back up the World before replacing an installed module.
 
 ## Quick start
 
-1. Open **Factions** to create an organization and its Renown ranks, if needed.
-2. Open **Quest Manager → Create Quest**. Select an Owner Faction or **No Faction — Independent Quest**. Add the briefing, objectives, and rewards, then save.
-3. Select **Make Available**, then **Quest Giving** to assign the Quest to player-owned Characters.
-4. Open **Objectives** to record shared or Character-specific progress. Completing objectives does not automatically finish the Quest.
-5. Use **Quest Turn-In** for successful Characters, or **Fail Turn-In** for those who failed. Each Character's outcome remains independent.
-6. Use **View Results** to review outcomes and transactions. **Finish Quest** closes the Quest administratively without automatically changing Characters' results.
+1. Open **Factions** and create a Faction: identity, ranks, and the benefits of each rank.
+2. Open **Quest Manager → New Quest**. Write the story, objectives, and rewards, and set how each Faction reacts. The Quest is saved as a **Draft** that only you see.
+3. Choose **Make Available**, then **Give Quest** and select the Characters who accept it.
+4. Open **Objectives** from the Quest's menu to record progress. Completing objectives does not finish the Quest.
+5. Choose **Turn-In** when the Characters come back.
+6. Open **Quartermaster** when the Characters are in the right place to receive their rank benefits.
+
+### Quest states
+
+| State | Meaning | Main button |
+| --- | --- | --- |
+| Draft | Only the GM knows about it | Make Available |
+| Available | Ready to be given | Give Quest |
+| Accepted | At least one Character is on it | Turn-In |
+| Finished | Closed; each Character keeps their own result | Results |
+
+The menu beside the main button holds the other actions, including Objectives, Duplicate, corrections, and Delete.
 
 ### Quests and Factions
 
-One Quest is one shared native Journal. The optional Owner Faction is a reference, not a folder. Renown reward and penalty rows target their own real Factions, independently from the owner. You may change the Owner Faction after distribution or payouts without rewriting history. A missing owner reference is displayed as **Missing Faction**, not silently converted to an independent Quest.
+One Quest is one shared native Journal. The optional Owner Faction is a reference, not a folder. The Factions step lists every Faction the Quest affects, with one amount **On success** and one **On failure**. Use positive or negative numbers, or 0 for no change. Players never see the failure column. You may change the Owner Faction after distribution or payouts without rewriting history. A missing owner reference is displayed as **Missing Faction**, not silently converted to an independent Quest.
 
 Quests have a public briefing and a separate, private **GM Notes** page. A player's personalized status is visible only through Journals the player is permitted to open. Foundry Journal access is granted to Users rather than individual Characters.
+
+Rewards marked **Hidden** are left out of the players' briefing until the delivery. Suggested level and tags are used by the filters of the Quest Manager; a Quest without a level matches any level.
 
 ### Objectives
 
@@ -67,52 +83,80 @@ The Quest Editor offers two modes:
 
 Objectives are informational. Their checkboxes do not automatically complete a Quest, distribute rewards, or change a Character's Accepted/Completed/Failed state.
 
-### Success Turn-In and individual rewards
+### Turn-In
 
-In **Quest Manager → Quest Turn-In**, choose unfinished assigned Characters. You may override currency amounts, Item quantities (including zero), and Renown rewards for each selected Character. Each chosen Character receives their specified amounts; unmodified fields use the Quest's configured values. Represented Group Renown is separate, applied once per selected Group, and is never automatically inferred from Group membership.
+1. **Who:** mark Success, Failure, or Not now for each Character. Those left on Not now keep the Quest open.
+2. **Split:** give the full amount of coins to each Character or divide them, and give a copy of each Item to everyone or each Item to one Character. **Change amounts by hand** adjusts any Character.
+3. **Group Renown:** optional. The Group's own Renown changes once per Quest and is never inferred from its members.
+4. **Preview:** shows what each Character receives or loses, and any rank change.
+5. **Confirm Turn-In.** If someone now has rank benefits waiting, a button opens Quartermaster.
 
-A saved payout transaction can be resumed if interrupted. Do not run a fresh payout to compensate for an interrupted one. Paid reward definitions are locked to protect existing records.
+If a delivery is interrupted, resume it instead of starting another. Reward definitions are locked after payment to protect the records.
 
-### Failure Turn-In and forfeitures
+### Failure
 
-The **Failure Penalties** section of the Quest Editor is GM-only and optional. It may contain negative Faction Renown, coins to forfeit in each denomination, and Item definitions to confiscate in specific quantities.
+In the Factions step, turn on **Apply the consequences of failure**. Besides Renown, you may set coins and Items to be lost. Each Character must have the coins and **exactly one matching Item stack** with enough quantity; otherwise the Turn-In refuses to take them. You can choose at the Turn-In to record the failure without taking coins and Items.
 
-For Item forfeitures, an assigned Character must have **exactly one matching Item stack** of the same name and type, with enough quantity. Coins must also be available. The operation will refuse a material forfeiture if the requirements are not met; the GM may uncheck **Apply configured Currency and Item forfeitures** during Failure Turn-In to record the failure and any Renown penalty without confiscating material resources.
-
-**Undo Failure** restores the previous unfinished state when available, restores currency and Item quantities that were actually confiscated, and offsets recorded negative Renown through new ledger events. It does not erase the original history or reopen a globally Finished Quest.
+**Undo Failure** restores the previous unfinished state when available, restores currency and Item quantities that were actually confiscated, and offsets the recorded Renown through new ledger events. It does not erase the original history or reopen a globally Finished Quest.
 
 ### Undo Success
 
 A GM can open **Undo Success** for a Quest with completed Characters and recorded payouts, select recipients, and provide a reason. The module checks that the Character still has the necessary coins and the original awarded Item instances, in the expected quantities and not equipped. If an Item was used, modified, or is missing, restore the original inventory conditions before reversing.
 
-When eligible, the correction withdraws the recorded currency and awarded Item instances, writes compensating Renown entries, and restores those Characters to **Accepted**. Original payout records remain available for audit. The GM can optionally reverse eligible Group Renown. The Quest itself is not reopened automatically; use **Reopen (Available)** separately if it was Finished.
+When eligible, the correction withdraws the recorded currency and awarded Item instances, writes compensating Renown entries, and restores those Characters to **Accepted**. Original payout records remain available for audit. The GM can optionally reverse eligible Group Renown. The Quest itself is not reopened automatically; use **Reopen** separately if it was Finished.
 
 For interrupted operations, use the available **Resume** control instead of creating a new correction.
 
 ## Factions, ranks, and benefits
 
-Create or edit a Faction using **Factions** in the Journal Directory. Each Faction has an image, public description, optional private GM Notes, and editable Renown ranks.
+Open **Factions** in the Journal Directory. The editor has four steps, and you can save and leave at any of them.
 
-In a rank, add **General** blocks (available to eligible Characters regardless of class) or **Class Specific** blocks (one logical slot per enabled class). **Drag Items from World Items or Compendiums into the appropriate block.** This works for Items, Feats, Features, and Spells that Foundry exposes as Item documents. Each block supports **Choose one reward (alternatives)**; leave it unchecked for cumulative, independently claimable rewards. Older blocks remain cumulative. A Faction is not required to have an alternative suitable for every class.
+- **Identity:** name, emblem, public description, and private GM Notes.
+- **Ranks:** name and the Renown where each one starts. Ranks from 0 upward accumulate, so an Honored Character still has access to the Friendly benefits. A negative rank starts when Renown falls to its value, and applies only while the Character is in it. With the default ranks, -9 to 9 is Neutral, -10 to -24 is Unfriendly, and -25 or less is Hostile.
+- **Benefits:** what each rank gives.
+- **Review:** the whole Faction, with warnings about missing sources or empty blocks.
 
-To configure class eligibility, open **Game Settings → Configure Settings → Module Settings → Hammer's Quest & Renown → Open Settings**. Select permitted **Class Sources**, then **Enabled Classes**. The same logical class from multiple authorized sources shares one slot. Disabling a source hides unavailable slots but does not erase previously saved benefit definitions.
+### Benefits
 
-To redeem rank rewards:
+Add a **General** block for everyone, or a **Class Specific** block with one slot per enabled class and an **Any other class** slot. Each block gives all of its benefits or lets the Character choose one.
 
-1. Open **Renown** (Reputation Manager), then **Open Reward Redemption**.
-2. Select the player-owned **Character** and **Faction**. The GM sees the current Renown, attained ranks, all configured rewards for those ranks, class restrictions, available alternatives and previously claimed rewards.
-3. Open an Item's details when needed, discuss the options with the player, and select **Redeem** for one eligible reward.
-4. Confirm the delivery. When a Feature or Feat uses native D&D5e Advancements, complete the system's own selection flow before the reward is recorded. If delivery is interrupted, return to this window and use **Resume Delivery**. If the native flow was canceled, close that window before choosing **Clear Pending Claim**.
+| Kind | How to add | What happens when granted |
+| --- | --- | --- |
+| Item | Drag an Item, Feat, Feature, or Spell into the slot | Added to the sheet, through D&D5e Advancements when it needs choices |
+| Bonus | **Bonus** button, or drag an Active Effect | Added as a native Active Effect, permanent or for a period of in-game time |
+| Currency | **Currency** button | Added to the Character's coins |
+| Privilege | **Privilege** button | Shown as text on the Reputation tab |
 
-An Item already on a Character's sheet is shown as **Already Owned** rather than silently duplicated. The catalog distinguishes rewards already claimed, alternatives consumed by a previous choice, rewards for other classes and missing Item sources. A permanent claim receipt continues to prevent repeat redemption even if the granted Item is subsequently removed. Grant history from v0.2.0 Items with HQR provenance is also respected as long as those Items remain on the Character.
+Each benefit has two options:
 
-**Reaching a rank only unlocks eligibility.** There is no automatic reward, pop-up or required Quartermaster NPC. The GM decides when to open the menu in the story. No Item is automatically revoked when Renown decreases. The HQR receipt remains separate from native D&D5e Renown Items and does not synchronize with native Faction Actors.
+- **Remove on rank loss:** the grant leaves the sheet when the Character no longer has the rank. It starts on for bonuses and privileges, and off for Items. Currency is never taken back.
+- **Hidden:** players do not see the benefit in advance. It starts off. The definition is kept on the Faction's private page, and the benefit appears to the player once granted.
+
+To choose the classes, open **Game Settings → Configure Settings → Module Settings → Hammer's Quest & Renown → Open Settings**. Select the **Class Sources**, then the **Enabled Classes**. Disabling a source hides its slots but keeps what was saved in them.
+
+### Quartermaster
+
+**Quartermaster** is a GM window, not an NPC. Open it from the Journal Directory, from a Reputation tab, or after a Turn-In.
+
+1. The left side lists the Characters with benefits waiting. Choose one, or choose any Character and Faction.
+2. Select **Redeem** on a benefit and confirm. When the D&D5e Advancement window opens, complete it before the grant is recorded.
+3. If that window was closed too early, use **Resume Delivery**, or **Clear Pending Claim** to give up.
+
+**Already claimed** lists earlier grants. There you can change **Remove on rank loss** for one Character. Each benefit is granted once per Character, even if the Item is later deleted.
+
+### Losing and recovering a rank
+
+When Renown falls below a rank, the grants marked **Remove on rank loss** leave the sheet. The GM receives a notification, and an asterisk stays on the Quartermaster button until the notice is marked as seen. Feats and Features that need the D&D5e Advancement window are not removed until the GM confirms them in Quartermaster. Items that no longer exist on the sheet are only reported.
+
+When the rank is recovered, the removed benefits become available again and are granted in Quartermaster. Currency is not paid twice.
+
+Benefits granted before version 0.4.0 stay on the sheet unless you mark them in **Already claimed**.
 
 ## Managing Quest definitions
 
 ### Duplicate Quest
 
-Choose **Duplicate** on a Quest card. The copy starts **Unavailable**, with refreshed definition identifiers and no assignees, individual progress, payouts, failure records, or payment operations. The original Quest remains unchanged.
+Choose **Duplicate** in the Quest's menu. The copy starts as a **Draft**, with refreshed definition identifiers and no assignees, individual progress, payouts, failure records, or payment operations. The original Quest remains unchanged.
 
 ### Quest & Faction Library
 
@@ -128,7 +172,7 @@ A GM may confirm deletion when the Quest has no finalized outcome, payouts, reve
 
 ## Reputation and Renown
 
-Renown is stored in HQR's Actor ledger per Actor and Faction. A Character's value is distinct from a Group Actor's. The **Reputation** tab on supported D&D5e Character/Group sheets shows known Factions and ranks; **Renown** in the Journal Directory opens the GM's Reputation Manager.
+Renown is stored in HQR's Actor ledger per Actor and Faction. A Character's value is distinct from a Group Actor's. The **Reputation** tab shows each known Faction, the progress to the next rank, active benefits, the benefits of the next rank, and Quests in progress. With negative Renown the bar turns red and counts toward the next rank down. Players do not see Hidden benefits or the Quartermaster, Adjust, Redeem, and Turn-In buttons. With Tidy 5e Sheets, Items granted by a rank appear in a section named after the Faction; **Renown** in the Journal Directory opens the GM's Reputation Manager.
 
 The GM can make positive, negative, or zero-point adjustments to one or many Actors, with a reason, and inspect the recorded transaction history. Players can view permitted information but cannot use the GM management tools. A zero-point adjustment can establish that an Actor knows a Faction without changing its balance.
 
@@ -142,15 +186,17 @@ Back up the World before updating or importing a library. Avoid triggering the s
 
 | Issue | What to check |
 | --- | --- |
-| Character missing from Quest Giving | Character Actor must have explicit Owner permission granted to a non-GM User. |
-| Turn-In unavailable | Quest must be Available for success; reopen a Finished Quest when necessary. |
-| Group not credited | Explicitly select the represented Group and enable that Renown row for Groups. |
-| Rank reward unavailable | Check the Character's Renown record and rank, enabled Class Sources, class, previous claims, already owned Items, and Item source in **Reward Redemption**. |
-| An Advancement was closed before completion | Reopen Reward Redemption to resume or clear the pending claim. Do not manually duplicate the reward. |
-| Failure penalty refuses an Item | Character needs one unambiguous Item stack matching the source name/type with sufficient quantity. |
+| Character missing from Give Quest | Character Actor must have explicit Owner permission granted to a non-GM User. |
+| Turn-In unavailable | Give the Quest to a Character first; reopen a Finished Quest when necessary. |
+| Group not credited | Select the Group in the Group Renown section of the Turn-In. |
+| Rank reward unavailable | Check the Character's Renown record and rank, enabled Class Sources, class, previous claims, and Item source in **Quartermaster**. |
+| An Advancement was closed before completion | Open Quartermaster to resume or clear the pending claim. Do not manually duplicate the reward. |
+| Failure refuses to take an Item | Character needs one unambiguous Item stack matching the source name/type with sufficient quantity. |
 | Undo Success refuses a correction | Restore missing coins or original, unequipped reward Items in their awarded quantities. |
 | A transaction was interrupted | Resume the frozen operation; do not issue the same award again as a new operation. |
-| Reputation tab absent from a custom sheet | Open the Renown Manager from the Journal Directory; third-party sheets may not support the native tab. |
+| Quest marked with a failure loss saved as a success loss | Open the editor and choose **Keep It Only on Failure**, or confirm that it is intentional. |
+| Benefit removed after a rank loss | Open Quartermaster to read the notice. Recover the rank to grant it again. |
+| Reputation tab absent from a custom sheet | The native D&D5e sheets and Tidy 5e Sheets are supported. For others, use **Renown** in the Journal Directory. |
 
 Report issues at [GitHub Issues](https://github.com/hammer-PvP/Hammer-s-Quest-Renown/issues). Include the module, Foundry, and D&D5e versions, but avoid posting private campaign information.
 

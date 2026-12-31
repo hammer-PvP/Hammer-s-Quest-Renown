@@ -2,6 +2,7 @@ import {ID,eligible,assertGM,factions,rankFor,report} from "../constants.mjs";
 import {reputationOf,historyFor} from "../services/reputation.mjs";
 import {applyRenownBatch,getPendingRenownBatch} from "../services/batch-reputation.mjs";
 import {RankRedemptionApp} from './rank-redemption-app.mjs';
+import {previewRenownChange} from '../services/rank-loss.mjs';
 
 const {ApplicationV2,HandlebarsApplicationMixin} = foundry.applications.api;
 const PAGE_SIZE = 20;
@@ -16,7 +17,7 @@ export class ReputationApp extends HandlebarsApplicationMixin(ApplicationV2) {
     this.selectedActorIds=new Set(actor && game.user?.isGM ? [actor.id] : []);
     this.draftAmount="0";
     this.draftReason="";
-    this.draftFaction="";
+    this.draftFaction=opts.hqrFactionUuid??"";
     this.historyPage=0;
     this.fullHistoryOpen=false;
   }
@@ -101,10 +102,11 @@ export class ReputationApp extends HandlebarsApplicationMixin(ApplicationV2) {
       for(const id of ids){
         const actor=game.actors.get(id);
         if(!actor)continue;
-        const before=reputationOf(actor,uuid);
+        const change=previewRenownChange(actor,faction,amount);
         const line=makeText("div",`${actor.name} (${actor.type})` ,"hqr-preview-row");
-        line.append(makeText("strong",`${before} → ${before+amount}`));
+        line.append(makeText("strong",`${change.before} → ${change.after}${change.changed?` · ${change.rankBefore} → ${change.rankAfter}`:""}`));
         preview.append(line);
+        if(change.leaves.length)preview.append(makeText("p",`Leaves the sheet: ${change.leaves.join(", ")}`,"hqr-hint hqr-negative"));
       }
     };
     for(const checkbox of checkboxes())checkbox.addEventListener('change',refresh);

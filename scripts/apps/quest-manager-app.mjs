@@ -1,7 +1,7 @@
-import {ID,assertGM,report,quests,esc} from "../constants.mjs";
-import {setQuestAvailability,questFactionLabel} from "../services/documents.mjs";
+import {ID,STATUS_LABELS,assertGM,report,quests,esc} from "../constants.mjs";
+import {setQuestAvailability,questFactionLabel,questLevelLabel,copiedPenalties} from "../services/documents.mjs";
 import {questDeletionStatus,deleteQuest} from "../services/quest-deletion.mjs";
-import {questCategory,normalizeQuestSearch,QUEST_CATEGORIES} from "../services/quest-manager-view.mjs";
+import {questCategory,normalizeQuestSearch,levelMatches,mainAction,QUEST_CATEGORIES} from "../services/quest-manager-view.mjs";
 import {QuestApp} from "./quest-app.mjs";
 import {QuestObjectivesApp} from "./quest-objectives-app.mjs";
 import {QuestLibraryApp} from "./quest-library-app.mjs";
@@ -13,12 +13,14 @@ import {FailureReversalApp} from "./failure-reversal-app.mjs";
 const {ApplicationV2,HandlebarsApplicationMixin}=foundry.applications.api;
 
 export class QuestManagerApp extends HandlebarsApplicationMixin(ApplicationV2){
-  static DEFAULT_OPTIONS={classes:["hqr-app","hqr-quest-manager"],position:{width:870,height:780},window:{title:"Quest Manager",resizable:true},tag:"section"};
+  static DEFAULT_OPTIONS={classes:["hqr-app","hqr-quest-manager"],position:{width:900,height:780},window:{title:"Quest Manager",resizable:true},tag:"section"};
   static PARTS={main:{template:`modules/${ID}/templates/quest-manager.hbs`}};
   constructor(opts={}){
     super(opts);
     this.search="";
     this.category="all";
+    this.level="";
+    this.tag="";
     this._refreshQueued=false;
     this._pendingView=null;
     const queueRefresh=()=>{
@@ -55,7 +57,7 @@ export class QuestManagerApp extends HandlebarsApplicationMixin(ApplicationV2){
     const scroller=root?.querySelector(".hqr-scroll");
     const focused=root?.contains(document.activeElement)?document.activeElement:null;
     this._pendingView={scrollTop:scroller?.scrollTop??0,
-      focus:focused?.name==="filter"?"search":focused?.hasAttribute("data-category")?focused.dataset.category:null,
+      focus:focused?.name==="filter"?"search":focused?.name==="level"?"level":focused?.hasAttribute("data-category")?focused.dataset.category:null,
       selectionStart:focused?.name==="filter"?focused.selectionStart:null,
       selectionEnd:focused?.name==="filter"?focused.selectionEnd:null};
     try{await this.render();}catch(error){this._pendingView=null;throw error;}
@@ -84,14 +86,29 @@ export class QuestManagerApp extends HandlebarsApplicationMixin(ApplicationV2){
       const hasUndo=counts.failed>0 || !!q.getFlag(ID,"activeFailureReversal");
       const hasUndoSuccess=counts.completed>0 || !!q.getFlag(ID,'activeSuccessReversal');
       const deletion=questDeletionStatus(q);
+      const pendingTurnIn=!!q.getFlag(ID,"activeTurnIn")||failPending;
+      const main=mainAction({status,active:counts.active,assigned:assignees.length,pending:pendingTurnIn});
+      const levelMin=q.getFlag(ID,"levelMin")??"",levelMax=q.getFlag(ID,"levelMax")??"",tags=q.getFlag(ID,"tags")??[];
+      const outcome=[[counts.completed,"Completed"],[counts.failed,"Failed"],[counts.active,"Active"]].filter(([n])=>n).map(([n,l])=>`${n} ${l}`).join(", ");
       return {id:q.id,name:q.name,faction,status,category,
-        statusLabel:status==="inactive"?"Finished":status.replaceAll("-"," "),
+        statusLabel:category==="accepted"?"Accepted":STATUS_LABELS[status],
+        levelLabel:questLevelLabel({levelMin,levelMax}),levelMin,levelMax,tags,tagData:tags.map(normalizeQuestSearch).join("|"),
+        outcome:outcome||"Nobody has it yet",suspicious:!(q.getFlag(ID,"payouts")??[]).length&&copiedPenalties(q.flags[ID]).length>0,
+        image:q.getFlag(ID,"image")??"",
+        mainAvailable:main==="available",mainGive:main==="give",mainTurnIn:main==="turnin",mainFinish:main==="inactive",
+        mainResults:main==="results"&&hasHistory,moreGive:canGive&&main!=="give",
+        moreTurnIn:main!=="turnin"&&(canTurnIn||canFail),moreFinish:status!=="inactive"&&main!=="inactive",
+        moreResults:hasHistory&&main!=="results",
         total:assignees.length,...counts,canGive,canTurnIn,canFail,hasHistory,hasUndo,
         canDelete:deletion.allowed,deleteReason:deletion.reason??"",hasUndoSuccess,
         hasPendingUnavailable:status==="unavailable"&&counts.active>0,
-        canMakeAvailable:status!=="available",canMakeUnavailable:status==="available",canMakeInactive:status!=="inactive",isInactive:status==="inactive"};
+        canMakeAvailable:status!=="available"&&main!=="available",canMakeUnavailable:status==="available",isInactive:status==="inactive"};
     });
-    return {entries,query:this.search,total:entries.length};
+    const tags=new Map();
+    for(const entry of entries)for(const tag of entry.tags)tags.set(normalizeQuestSearch(tag),tag);
+    if(this.tag&&!tags.has(this.tag))this.tag="";
+    return {entries,query:this.search,level:this.level,total:entries.length,hasTags:tags.size>0,
+      tags:[...tags].sort((a,b)=>a[1].localeCompare(b[1])).map(([id,label])=>({id,label,selected:id===this.tag}))};
   }
   _applyFilters(){
     const root=this.element;
@@ -101,14 +118,16 @@ export class QuestManagerApp extends HandlebarsApplicationMixin(ApplicationV2){
     let visible=0;
     const rows=root.querySelectorAll(".hqr-quest-record");
     for(const row of rows){
-      const matches=!needle||normalizeQuestSearch(`${row.dataset.questName??""} ${row.dataset.factionName??""}`).includes(needle);
+      const matches=(!needle||normalizeQuestSearch(`${row.dataset.questName??""} ${row.dataset.factionName??""} ${row.dataset.tags??""}`).includes(needle))
+        &&levelMatches({levelMin:row.dataset.levelMin,levelMax:row.dataset.levelMax},this.level)
+        &&(!this.tag||(row.dataset.tags??"").split("|").includes(this.tag));
       const kind=row.dataset.category;
       if(matches){counts.all++;if(Object.hasOwn(counts,kind))counts[kind]++;}
       const show=matches&&(this.category==="all"||kind===this.category);
       row.hidden=!show;
       if(show)visible++;
     }
-    for(const button of root.querySelectorAll("[data-category]")){
+    for(const button of root.querySelectorAll("button[data-category]")){
       const kind=button.dataset.category;
       button.classList.toggle("is-active",kind===this.category);
       button.setAttribute("aria-pressed",String(kind===this.category));
@@ -119,7 +138,7 @@ export class QuestManagerApp extends HandlebarsApplicationMixin(ApplicationV2){
     if(message){
       message.hidden=visible>0 || rows.length===0;
       const text=message.querySelector(".hqr-empty-text");
-      if(text)text.textContent=counts.all===0&&needle?"No Quests match this search.":"No Quests match the selected filter.";
+      if(text)text.textContent=counts.all===0?"No Quests match this search.":"No Quests match the selected filter.";
     }
     const shown=root.querySelector("[data-visible-quests]");
     if(shown)shown.textContent=String(visible);
@@ -132,7 +151,17 @@ export class QuestManagerApp extends HandlebarsApplicationMixin(ApplicationV2){
       this.search=event.target.value;
       this._applyFilters();
     });
-    for(const button of root.querySelectorAll("[data-category]")){
+    root.querySelector('[name="level"]')?.addEventListener("input",event=>{this.level=event.target.value;this._applyFilters();});
+    root.querySelector('[name="tag"]')?.addEventListener("change",event=>{this.tag=event.target.value;this._applyFilters();});
+    // Only one "More" menu stays open, and it closes on any outside click.
+    root.querySelectorAll(".hqr-more").forEach(menu=>menu.addEventListener("toggle",()=>{
+      if(menu.open)root.querySelectorAll(".hqr-more[open]").forEach(other=>{if(other!==menu)other.open=false;});
+    }));
+    if(!this._outsideClick){
+      this._outsideClick=event=>{if(!event.target.closest?.(".hqr-more"))root.querySelectorAll(".hqr-more[open]").forEach(m=>{m.open=false;});};
+      root.addEventListener("click",this._outsideClick);
+    }
+    for(const button of root.querySelectorAll("button[data-category]")){
       button.addEventListener("click",()=>{
         this.category=button.dataset.category;
         this._applyFilters();
@@ -145,8 +174,8 @@ export class QuestManagerApp extends HandlebarsApplicationMixin(ApplicationV2){
     if(pending){
       const scroller=root.querySelector(".hqr-scroll");
       if(scroller)scroller.scrollTop=pending.scrollTop;
-      const focus=pending.focus==="search"?root.querySelector('[name="filter"]'):
-        pending.focus?root.querySelector(`[data-category="${pending.focus}"]`):null;
+      const focus=pending.focus==="search"?root.querySelector('[name="filter"]'):pending.focus==="level"?root.querySelector('[name="level"]'):
+        pending.focus?root.querySelector(`button[data-category="${pending.focus}"]`):null;
       if(focus){
         focus.focus({preventScroll:true});
         if(pending.focus==="search"&&pending.selectionStart!==null){
@@ -156,6 +185,7 @@ export class QuestManagerApp extends HandlebarsApplicationMixin(ApplicationV2){
     }
     root.querySelectorAll("[data-quest-id]").forEach(row=>row.addEventListener("click",async event=>{
       const button=event.target.closest("[data-action]");if(!button)return;
+      const menu=button.closest(".hqr-more");if(menu)menu.open=false;
       const journal=game.journal.get(row.dataset.questId);if(!journal)return;
       try{
         const action=button.dataset.action;
@@ -163,12 +193,11 @@ export class QuestManagerApp extends HandlebarsApplicationMixin(ApplicationV2){
         else if(action==="open")journal.sheet?.render(true);
         else if(action==="give")new QuestLifecycleApp(journal,"giving").render(true);
         else if(action==="turnin")new QuestLifecycleApp(journal,"turnin").render(true);
-        else if(action==="fail")new QuestLifecycleApp(journal,"failure").render(true);
         else if(action==="results")new QuestResultsApp(journal).render(true);
         else if(action==="objectives")new QuestObjectivesApp(journal).render(true);
         else if(action==="duplicate"){
           const confirmed=await foundry.applications.api.DialogV2.confirm({window:{title:'Duplicate Quest'},
-            content:`<p>Create a new Unavailable copy of <strong>${esc(journal.name)}</strong>?</p><p>Recipients, results and payment history will not be duplicated.</p>`,yes:{label:'Duplicate Quest'},no:{label:'Cancel'}});
+            content:`<p>Create a new Draft copy of <strong>${esc(journal.name)}</strong>?</p><p>Recipients, results and payment history will not be duplicated.</p>`,yes:{label:'Duplicate Quest'},no:{label:'Cancel'}});
           if(!confirmed)return;
           const copy=await duplicateQuest(journal);ui.notifications.info(`Quest duplicated: ${copy.name}`);
           new QuestApp(copy).render(true);
@@ -195,8 +224,8 @@ export class QuestManagerApp extends HandlebarsApplicationMixin(ApplicationV2){
         else if(["available","unavailable","inactive"].includes(action)){
           if(action==="inactive"){
             const yes=await foundry.applications.api.DialogV2.confirm({window:{title:"Finish Quest"},
-              content:`<p>Move <strong>${esc(journal.name)}</strong> to <strong>Hammer's Quests / Finished</strong>?</p><p>Assigned Characters keep their existing outcomes. <strong>No one is marked Failed automatically.</strong> Use the separate Failure Turn-In to record a failure.</p>`,
-              yes:{label:"Finish Quest (No Automatic Failure)"},no:{label:"Cancel"}});
+              content:`<p>Move <strong>${esc(journal.name)}</strong> to <strong>Hammer's Quests / Finished</strong>?</p><p>Assigned Characters keep their existing outcomes. <strong>No one is marked Failed automatically.</strong> Record a result in the Turn-In whenever you want.</p>`,
+              yes:{label:"Finish Quest"},no:{label:"Cancel"}});
             if(!yes)return;
           }
           // The native updateJournalEntry hook refreshes the record after status changes.

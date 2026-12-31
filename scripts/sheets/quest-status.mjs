@@ -1,4 +1,4 @@
-import {ID,esc,eligible} from "../constants.mjs";
+import {ID,STATUS_LABELS,esc} from "../constants.mjs";
 import {progressOf,questFactionLabel} from "../services/documents.mjs";
 
 /** Adds a per-Character read-only outcome to the native Journal sheet.
@@ -48,7 +48,7 @@ export function renderQuestStatus(app,html){
   const subtitle=content.querySelector(":scope > .hqr-journal-subtitle");
   const factionLabel=questFactionLabel(doc.getFlag(ID,"factionUuid"));
   if(subtitle)subtitle.textContent=game.user.isGM
-    ? `${factionLabel} · ${doc.getFlag(ID,"status")==="inactive"?"Finished":doc.getFlag(ID,"status")??"Unavailable"}`
+    ? `${factionLabel} · ${STATUS_LABELS[doc.getFlag(ID,"status")]??"Draft"}`
     : factionLabel;
   // This is not a permission mechanism; a player sees only accessible Journal pages.
   const allowed=(doc.getFlag(ID,"assignees")??[]).map(id=>game.actors.get(id)).filter(actor=>

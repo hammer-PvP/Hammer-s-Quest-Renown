@@ -1,197 +1,184 @@
-import {ID,CURRENCIES,assertGM,report,factions,CLONE,esc} from "../constants.mjs";
-import {saveQuest,getGMNotes,questOwnerUuid} from "../services/documents.mjs";
+import {ID,CURRENCIES,CLONE,assertGM,report,factions,esc,signed} from "../constants.mjs";
+import {questStateLabel} from "../services/quest-manager-view.mjs";
+import {saveQuest,getGMNotes,questOwnerUuid,setQuestAvailability,copiedPenalties,questLevelLabel,questFactionLabel} from "../services/documents.mjs";
+import {currencyLabel} from "../services/rank-benefits.mjs";
+import {stepList,renderInPlace,droppedDocument,bindDropZones,pickImage} from "./view-state.mjs";
 const {ApplicationV2,HandlebarsApplicationMixin}=foundry.applications.api;
-const defaults=()=>({name:"",factionUuid:null,status:"unavailable",flavor:"",objectives:[],objectiveTracking:"global",items:[],currency:{pp:0,gp:0,ep:0,sp:0,cp:0},renownRewards:[],failurePenaltiesEnabled:false,failurePenalties:[],failureCurrency:{pp:0,gp:0,ep:0,sp:0,cp:0},failureItems:[],notes:""});
-function itemRow(item,index){
-  const row=document.createElement("div");row.className="hqr-item-row";
-  row.dataset.index=String(index);
-  row.innerHTML=`<div class="hqr-item-label"><img alt="" class="hqr-item-img"><span class="hqr-item-name"></span><input type="hidden" data-field="uuid"></div><label class="hqr-qty">Qty.<input data-field="quantity" type="number" min="1" step="1"></label><button type="button" data-action="remove-item" title="Remove Item"><i class="fa-solid fa-trash"></i></button>`;
-  row.querySelector('[data-field="uuid"]').value=item.uuid;
-  row.querySelector('.hqr-item-name').textContent=item.name??"Item";
-  row.querySelector('.hqr-item-img').src=item.img??'icons/svg/item-bag.svg';
-  row.querySelector('[data-field="quantity"]').value=String(item.quantity??1);
-  return row;
+const STEPS=[{id:"story",label:"Story"},{id:"objectives",label:"Objectives"},{id:"rewards",label:"Rewards"},{id:"factions",label:"Factions"},{id:"review",label:"Review"}];
+const coins=()=>Object.fromEntries(CURRENCIES.map(k=>[k,0]));
+const defaults=()=>({name:"",factionUuid:null,flavor:"",image:"",levelMin:null,levelMax:null,tags:[],objectives:[],objectiveTracking:"global",
+  items:[],currency:coins(),currencyHidden:false,renownRewards:[],failurePenaltiesEnabled:true,failurePenalties:[],failureCurrency:coins(),failureItems:[],notes:"",definitionVersion:4});
+const FIELDS=Object.keys(defaults());
+
+/** One row per Faction. Stored arrays keep their IDs, so payouts and reversals still match. */
+export function factionRows(success,failure){
+  const rows=new Map();
+  const row=uuid=>{if(!rows.has(uuid))rows.set(uuid,{factionUuid:uuid,success:0,failure:0,successId:null,failureId:null,hidden:false});return rows.get(uuid);};
+  for(const r of success??[])Object.assign(row(r.factionUuid),{success:Number(r.amount),successId:r.id,hidden:!!r.hidden});
+  for(const r of failure??[])Object.assign(row(r.factionUuid),{failure:Number(r.amount),failureId:r.id});
+  return [...rows.values()];
 }
+export function rewardArrays(rows,{keepZeroSuccess=false}={}){
+  const id=value=>value??foundry.utils.randomID();
+  return {
+    renownRewards:rows.filter(r=>r.success!==0||(keepZeroSuccess&&r.successId)).map(r=>({id:id(r.successId),factionUuid:r.factionUuid,amount:r.success,...(r.hidden?{hidden:true}:{})})),
+    failurePenalties:rows.filter(r=>r.failure!==0).map(r=>({id:id(r.failureId),factionUuid:r.factionUuid,amount:r.failure}))
+  };
+}
+
+/** Step-by-step Quest editor. The draft lives in this.data and this.rows until Save. */
 export class QuestApp extends HandlebarsApplicationMixin(ApplicationV2){
-  static DEFAULT_OPTIONS={classes:["hqr-app","hqr-quest"],position:{width:950,height:815},window:{title:"Quest Editor",resizable:true},tag:"section"};
+  static DEFAULT_OPTIONS={classes:["hqr-app","hqr-quest"],position:{width:920,height:790},window:{title:"Quest Editor",resizable:true},tag:"section"};
   static PARTS={main:{template:`modules/${ID}/templates/quest.hbs`}};
-  constructor(doc=null,options={}){
-    super(options);this.doc=doc;
-    this.data={...defaults(),...CLONE(doc?.flags?.[ID]??{}),name:doc?.name??"",notes:doc?getGMNotes(doc):""};
+  constructor(doc=null,options={}){super(options);this.step="story";this._saving=false;this._load(doc);}
+  _load(doc){
+    this.doc=doc;
+    const source=doc?.flags?.[ID]??{},base=defaults();
+    this.data=Object.fromEntries(FIELDS.map(k=>[k,CLONE(source[k]??base[k])]));
+    if(doc){this.data.name=doc.name;this.data.notes=getGMNotes(doc);this.data.definitionVersion=source.definitionVersion??0;
+      // Older Quests without failure changes simply have nothing to apply.
+      if(!source.failurePenaltiesEnabled&&!this._hasFailure(source))this.data.failurePenaltiesEnabled=true;
+      else this.data.failurePenaltiesEnabled=!!source.failurePenaltiesEnabled;}
+    if(this.failureClaimed)this.data.failurePenaltiesEnabled=!!source.failurePenaltiesEnabled;
+    this.rows=factionRows(this.data.renownRewards,this.data.failurePenalties);
+  }
+  _hasFailure(d){return (d.failurePenalties??[]).length>0||(d.failureItems??[]).length>0||CURRENCIES.some(k=>Number(d.failureCurrency?.[k])>0);}
+  get claimed(){return !!this.doc&&((this.doc.getFlag(ID,"payouts")??[]).length>0||!!this.doc.getFlag(ID,"activeTurnIn"));}
+  get failureClaimed(){return !!this.doc&&((this.doc.getFlag(ID,"failurePayouts")??[]).length>0||!!this.doc.getFlag(ID,"activeFailureTurnIn"));}
+  _warnings(){
+    const d=this.data,list=[];
+    if(!d.name.trim())list.push("The Quest needs a name before it can be saved.");
+    if(!d.flavor.trim())list.push("No story text for the players to read.");
+    if(!d.objectives.length)list.push("No objectives.");
+    if(!d.items.length&&!currencyLabel(d.currency)&&!this.rows.some(r=>r.success!==0))list.push("Success gives nothing.");
+    if(this._hasFailure({...d,failurePenalties:rewardArrays(this.rows).failurePenalties})&&!d.failurePenaltiesEnabled)list.push("Failure changes are configured but switched off.");
+    if(d.levelMin&&d.levelMax&&d.levelMin>d.levelMax)list.push("The minimum level is higher than the maximum.");
+    return list;
   }
   async _prepareContext(){
     assertGM();
-    const ownerUuid=questOwnerUuid(this.data.factionUuid);
-    const factionOptions=factions();
-    const missingOwner=Boolean(ownerUuid&&!factionOptions.some(f=>f.uuid===ownerUuid));
-    return {...this.data,isEdit:!!this.doc,claimed:!!(this.doc?.getFlag(ID,"payouts")??[]).length || !!this.doc?.getFlag(ID,"activeTurnIn"),
-      factions:factionOptions.map(f=>({uuid:f.uuid,name:f.name,selected:f.uuid===ownerUuid})),
-      noOwner:!ownerUuid,missingOwner,missingOwnerUuid:missingOwner?ownerUuid:'',
-      statusLabel:String(this.doc?.getFlag(ID,"status")??"unavailable").replaceAll("-"," "),
-      individualTracking:this.data.objectiveTracking==='individual',
-      objectives:this.data.objectives.map((o,index)=>({...o,index})),
-      items:this.data.items.map((o,index)=>({...o,index,img:o.img||"icons/svg/item-bag.svg"})),
-      failureClaimed:!!((this.doc?.getFlag(ID,"failurePayouts")??[]).length || this.doc?.getFlag(ID,"activeFailureTurnIn")),
-      failurePenalties:(this.data.failurePenalties??[]).map(row=>({...row,choices:factions().map(f=>({uuid:f.uuid,name:f.name,selected:f.uuid===row.factionUuid}))})),
-      renownRewards:(this.data.renownRewards??[]).map(row=>({...row,choices:factions().map(f=>({uuid:f.uuid,name:f.name,selected:f.uuid===row.factionUuid}))})),
-      currencies:CURRENCIES.map(id=>({id,label:id.toUpperCase(),value:this.data.currency?.[id]??0})),
-      failureCurrencies:CURRENCIES.map(id=>({id,label:id.toUpperCase(),value:this.data.failureCurrency?.[id]??0})),
-      failureItems:(this.data.failureItems??[]).map(o=>({...o,img:o.img||'icons/svg/item-bag.svg'}))};
+    const d=this.data,options=factions(),owner=questOwnerUuid(d.factionUuid),claimed=this.claimed,failureClaimed=this.failureClaimed;
+    const missingOwner=!!owner&&!options.some(f=>f.uuid===owner);
+    const status=this.doc?.getFlag(ID,"status")??"unavailable";
+    const name=uuid=>options.find(f=>f.uuid===uuid)?.name??"Missing Faction";
+    const copied=copiedPenalties({...d,...rewardArrays(this.rows)});
+    const item=(o,index)=>({...o,index,img:o.img||"icons/svg/item-bag.svg"});
+    return {...d,isEdit:!!this.doc,...stepList(STEPS,this.step),claimed,failureClaimed,
+      isStory:this.step==="story",isObjectives:this.step==="objectives",isRewards:this.step==="rewards",isFactions:this.step==="factions",isReview:this.step==="review",
+      statusLabel:questStateLabel(this.doc?.flags[ID]),isDraft:status==="unavailable",tagText:d.tags.join(", "),
+      factions:options.map(f=>({uuid:f.uuid,name:f.name,selected:f.uuid===owner})),noOwner:!owner,missingOwner,missingOwnerUuid:missingOwner?owner:"",
+      individualTracking:d.objectiveTracking==="individual",
+      items:d.items.map(item),failureItems:d.failureItems.map(item),
+      currencies:CURRENCIES.map(id=>({id,label:id.toUpperCase(),value:d.currency?.[id]??0})),
+      failureCurrencies:CURRENCIES.map(id=>({id,label:id.toUpperCase(),value:d.failureCurrency?.[id]??0})),
+      hasForfeits:d.failureItems.length>0||!!currencyLabel(d.failureCurrency),
+      rows:this.rows.map((r,index)=>({...r,index,name:name(r.factionUuid),missing:!options.some(f=>f.uuid===r.factionUuid),
+        successLocked:claimed,failureLocked:failureClaimed,
+        fixed:(claimed&&!!r.successId)||(failureClaimed&&!!r.failureId),
+        choices:options.map(f=>({uuid:f.uuid,name:f.name,selected:f.uuid===r.factionUuid,taken:f.uuid!==r.factionUuid&&this.rows.some(x=>x.factionUuid===f.uuid)}))})),
+      canAddRow:options.some(f=>!this.rows.some(r=>r.factionUuid===f.uuid)),hasFactions:options.length>0,
+      copied:copied.length>0&&!claimed,copiedNames:this.rows.filter(r=>copied.includes(r.successId)).map(r=>name(r.factionUuid)).join(", "),
+      review:this.step==="review"?{warnings:this._warnings(),owner:questFactionLabel(d.factionUuid),level:questLevelLabel(d)||"Any",
+        coins:currencyLabel(d.currency),
+        renown:this.rows.map(r=>({name:name(r.factionUuid),success:r.success?signed(r.success):"—",failure:r.failure?signed(r.failure):"—",
+          successBad:r.success<0,failureBad:r.failure<0,hidden:r.hidden}))}:null};
   }
-  _collect(){
-    const r=this.element, value=n=>r.querySelector(`[name="${n}"]`)?.value??"";
-    this.data.name=value("name");
-    const ownerInput=r.querySelector('[name="factionUuid"]');
-    this.data.factionUuid=questOwnerUuid(ownerInput?.value);
-    this.data.flavor=value("flavor");this.data.notes=value("notes");this.data.objectiveTracking=value("objectiveTracking")||"global";
-    this.data.renownRewards=Array.from(r.querySelectorAll('.hqr-renown-reward')).map(row=>({
-      id:row.dataset.rewardId, factionUuid:row.querySelector('[data-field="faction"]')?.value??"",
-      amount:Number(row.querySelector('[data-field="amount"]')?.value)
-    }));
-    this.data.failurePenaltiesEnabled=Boolean(r.querySelector('[name="failurePenaltiesEnabled"]')?.checked);
-    this.data.failurePenalties=Array.from(r.querySelectorAll('.hqr-failure-penalty')).map(row=>({
-      id:row.dataset.penaltyId,factionUuid:row.querySelector('[data-field="faction"]')?.value??"",
-      amount:Number(row.querySelector('[data-field="amount"]')?.value)
-    }));
-    this.data.currency=Object.fromEntries(CURRENCIES.map(k=>[k,Number(value(`currency_${k}`))||0]));
-    this.data.failureCurrency=Object.fromEntries(CURRENCIES.map(k=>[k,Number(value(`failureCurrency_${k}`))||0]));
-    this.data.failureItems=Array.from(r.querySelectorAll('.hqr-failure-item-list .hqr-item-row')).map(row=>({
-      uuid:row.querySelector('[data-field="uuid"]').value,
-      name:row.querySelector('.hqr-item-name').textContent,
-      img:row.querySelector('.hqr-item-img').getAttribute('src'),
-      quantity:Math.trunc(Number(row.querySelector('[data-field="quantity"]').value))}));
-    this.data.objectives=Array.from(r.querySelectorAll(".hqr-objective")).map(row=>({id:row.dataset.objectiveId||foundry.utils.randomID(),text:row.querySelector('input[type="text"]').value,done:row.querySelector('input[type="checkbox"]').checked}));
-    this.data.items=Array.from(r.querySelectorAll(".hqr-item-drop:not(.hqr-failure-item-drop) .hqr-item-row")).map(row=>({uuid:row.querySelector('[data-field="uuid"]').value,name:row.querySelector('.hqr-item-name').textContent,img:row.querySelector('.hqr-item-img').getAttribute('src'),quantity:Math.trunc(Number(row.querySelector('[data-field="quantity"]').value))}));
-    return this.data;
+  _sync(){
+    const root=this.element,d=this.data;
+    if(!root)return;
+    const field=n=>root.querySelector(`[name="${n}"]`);
+    for(const n of ["name","flavor","image","notes","objectiveTracking"])if(field(n))d[n]=field(n).value;
+    if(field("factionUuid"))d.factionUuid=questOwnerUuid(field("factionUuid").value);
+    for(const n of ["levelMin","levelMax"])if(field(n))d[n]=Math.trunc(Number(field(n).value))||null;
+    if(field("tags"))d.tags=[...new Set(field("tags").value.split(",").map(t=>t.trim()).filter(Boolean))];
+    for(const n of ["currencyHidden","failurePenaltiesEnabled"])if(field(n))d[n]=field(n).checked;
+    for(const [prefix,target] of [["currency","currency"],["failureCurrency","failureCurrency"]])
+      if(field(`${prefix}_gp`))d[target]=Object.fromEntries(CURRENCIES.map(k=>[k,Number(field(`${prefix}_${k}`).value)||0]));
+    if(root.querySelector(".hqr-objectives"))d.objectives=[...root.querySelectorAll(".hqr-objective")].map(row=>{
+      const old=d.objectives.find(o=>o.id===row.dataset.objectiveId)??{};
+      return {...old,id:row.dataset.objectiveId,text:row.querySelector('input[type="text"]').value,done:row.querySelector('input[type="checkbox"]').checked};
+    });
+    for(const row of root.querySelectorAll(".hqr-item-row[data-list]")){
+      const entry=d[row.dataset.list][Number(row.dataset.index)];if(!entry)continue;
+      entry.quantity=Math.trunc(Number(row.querySelector('[data-field="quantity"]').value));
+      const hidden=row.querySelector('[data-field="hidden"]');
+      if(hidden){if(hidden.checked)entry.hidden=true;else delete entry.hidden;}
+    }
+    for(const node of root.querySelectorAll(".hqr-faction-row[data-index]")){
+      const row=this.rows[Number(node.dataset.index)];if(!row)continue;
+      row.factionUuid=node.querySelector('[data-field="faction"]').value;
+      row.success=Number(node.querySelector('[data-field="success"]').value||0);
+      row.failure=Number(node.querySelector('[data-field="failure"]').value||0);
+      row.hidden=node.querySelector('[data-field="hidden"]').checked;
+    }
+  }
+  async _save(){
+    this._sync();
+    const d=this.data;
+    if(!d.name.trim())throw new Error("Quest name is required.");
+    if(d.objectives.some(x=>!x.text.trim()))throw new Error("Fill or remove empty objectives.");
+    if([...d.items,...d.failureItems].some(x=>!x.uuid||!Number.isSafeInteger(x.quantity)||x.quantity<1))throw new Error("Items need a quantity of at least 1.");
+    for(const set of [d.currency,d.failureCurrency])if(CURRENCIES.some(k=>set[k]<0||!Number.isSafeInteger(set[k])))throw new Error("Coin amounts must be whole numbers, 0 or more.");
+    if(this.rows.some(r=>!Number.isSafeInteger(r.success)||!Number.isSafeInteger(r.failure)))throw new Error("Renown must be a whole number.");
+    if(new Set(this.rows.map(r=>r.factionUuid)).size!==this.rows.length)throw new Error("Each Faction can appear only once.");
+    if(d.levelMin&&d.levelMax&&d.levelMin>d.levelMax)throw new Error("The minimum level is higher than the maximum.");
+    Object.assign(d,rewardArrays(this.rows,{keepZeroSuccess:this.claimed}));
+    const isNew=!this.doc;
+    this._load(await saveQuest(this.doc,d));
+    ui.notifications.info(isNew?"Quest created as a Draft.":"Quest saved.");
+  }
+  async _runSave(after=null){
+    if(this._saving)return;
+    this._saving=true;
+    try{await this._save();if(after)await after();if(this.rendered)await renderInPlace(this);}
+    catch(error){report(error,"Save Quest failed");}
+    finally{this._saving=false;}
   }
   _onRender(){
     const root=this.element;
-    const failureEnabled=root.querySelector('[name="failurePenaltiesEnabled"]');
-    const failureSection=root.querySelector('.hqr-failure-penalty-controls');
-    failureEnabled?.addEventListener('change',()=>{if(failureSection)failureSection.hidden=!failureEnabled.checked;});
-    root.querySelector('[data-action="add-failure"]')?.addEventListener('click',()=>{
-      if(this.doc?.getFlag(ID,'activeFailureTurnIn')||(this.doc?.getFlag(ID,'failurePayouts')??[]).length)return;
-      const options=factions();
-      const used=new Set([...root.querySelectorAll('.hqr-failure-penalty [data-field="faction"]')].map(x=>x.value));
-      const faction=options.find(x=>!used.has(x.uuid));
-      if(!faction){ui.notifications.warn('All Factions already have a Failure Penalty.');return;}
-      const row=document.createElement('div');row.className='hqr-renown-reward hqr-failure-penalty';row.dataset.penaltyId=foundry.utils.randomID();
-      const label=document.createElement('label');label.className='hqr-renown-faction';label.textContent='Faction';
-      const select=document.createElement('select');select.dataset.field='faction';
-      for(const fac of options){const option=document.createElement('option');option.value=fac.uuid;option.textContent=fac.name;option.selected=fac.uuid===faction.uuid;select.append(option);}
-      label.append(select);
-      const valueLabel=document.createElement('label');valueLabel.className='hqr-renown-amount';valueLabel.textContent='Renown (negative)';
-      const amount=document.createElement('input');amount.type='number';amount.max='-1';amount.step='1';amount.dataset.field='amount';amount.value='-1';valueLabel.append(amount);
-      const remove=document.createElement('button');remove.type='button';remove.dataset.action='remove-failure';remove.title='Remove Failure Penalty';remove.innerHTML='<i class="fa-solid fa-trash"></i>';
-      row.append(label,valueLabel,remove);root.querySelector('.hqr-failure-penalties')?.append(row);
+    const refresh=()=>renderInPlace(this);
+    const on=(action,fn)=>root.querySelectorAll(`[data-action="${action}"]`).forEach(b=>b.addEventListener("click",()=>{
+      Promise.resolve().then(()=>fn(b)).catch(error=>report(error,"Quest Editor"));}));
+    root.querySelectorAll("[data-step]").forEach(b=>b.addEventListener("click",()=>{this._sync();this.step=b.dataset.step;void renderInPlace(this,{top:true});}));
+    on("browse-image",()=>{this._sync();pickImage(this.data.image,path=>{this._sync();this.data.image=path;void refresh();});});
+    on("clear-image",()=>{this._sync();this.data.image="";return refresh();});
+    root.querySelector('[name="image"]')?.addEventListener("change",()=>{this._sync();void refresh();});
+    on("add-objective",async()=>{
+      this._sync();this.data.objectives.push({id:foundry.utils.randomID(),text:"",done:false});await refresh();
+      [...this.element.querySelectorAll('.hqr-objective input[type="text"]')].at(-1)?.focus();
     });
-    root.querySelector('.hqr-failure-penalties')?.addEventListener('click',event=>{
-      const button=event.target.closest('[data-action="remove-failure"]');
-      if(button && !(this.doc?.getFlag(ID,'activeFailureTurnIn')||(this.doc?.getFlag(ID,'failurePayouts')??[]).length))button.closest('.hqr-failure-penalty')?.remove();
-    });
-    root.querySelector('[data-action="add-renown"]')?.addEventListener('click',()=>{
-      if(((this.doc?.getFlag(ID,'payouts')??[]).length>0 || !!this.doc?.getFlag(ID,'activeTurnIn')))return;
-      const options=factions();
-      const used=new Set([...root.querySelectorAll('.hqr-renown-reward [data-field="faction"]')].map(x=>x.value));
-      const selected=options.find(f=>!used.has(f.uuid));
-      if(!selected){ui.notifications.warn('All existing Factions have been added.');return;}
-      const row=document.createElement('div'); row.className='hqr-renown-reward';
-      row.dataset.rewardId=foundry.utils.randomID();
-      const picker=document.createElement('select');picker.dataset.field='faction';
-      for(const fac of options){const opt=document.createElement('option');opt.value=fac.uuid;opt.textContent=fac.name;opt.selected=fac.uuid===selected.uuid;picker.append(opt);}
-      const amount=document.createElement('input');amount.type='number';amount.step='1';amount.value='0';amount.dataset.field='amount';
-      const del=document.createElement('button');del.type='button';del.dataset.action='remove-renown';del.title='Remove Renown reward';
-      del.innerHTML='<i class="fa-solid fa-trash"></i>';
-      const wrapper=document.createElement('label');wrapper.className='hqr-renown-faction';wrapper.textContent='Faction';wrapper.append(picker);
-      const amountLabel=document.createElement('label');amountLabel.className='hqr-renown-amount';amountLabel.textContent='Renown (+/-)';amountLabel.append(amount);
-      row.append(wrapper,amountLabel,del);root.querySelector('.hqr-renown-rewards').append(row);
-    });
-    root.querySelector('.hqr-renown-rewards')?.addEventListener('click',event=>{
-      const button=event.target.closest('[data-action="remove-renown"]');
-      if(button&&!((this.doc?.getFlag(ID,'payouts')??[]).length>0 || !!this.doc?.getFlag(ID,'activeTurnIn')))button.closest('.hqr-renown-reward')?.remove();
-    });
-    root.querySelector('[data-action="add-objective"]')?.addEventListener('click',()=>{
-      const row=document.createElement('div');row.className='hqr-objective';
-      row.dataset.objectiveId=foundry.utils.randomID();
-      row.innerHTML='<input type="checkbox" title="Completed"><input type="text" placeholder="Objective"><button type="button" data-action="remove-objective" title="Remove"><i class="fa-solid fa-trash"></i></button>';
-      root.querySelector('.hqr-objectives').append(row);row.querySelector('input[type="text"]').focus();
-    });
-    root.querySelector('.hqr-objectives')?.addEventListener('click',e=>{
-      const button=e.target.closest('[data-action="remove-objective"]');if(button) button.closest('.hqr-objective').remove();
-    });
-    root.querySelector('.hqr-items')?.addEventListener('click',e=>{
-      const button=e.target.closest('[data-action="remove-item"]');if(button)button.closest('.hqr-item-row').remove();
-    });
-    const drop=root.querySelector('.hqr-item-drop');
-    drop?.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('dragover');});
-    drop?.addEventListener('dragleave',e=>{if(!drop.contains(e.relatedTarget))drop.classList.remove('dragover');});
-    drop?.addEventListener('drop',async e=>{
-      e.preventDefault();e.stopPropagation();drop.classList.remove('dragover');
-      if(((this.doc?.getFlag(ID,'payouts')??[]).length>0 || !!this.doc?.getFlag(ID,'activeTurnIn'))){ui.notifications.warn("Rewards are locked after the first Turn-In for this Quest.");return;}
+    on("remove-objective",b=>{this._sync();const id=b.closest(".hqr-objective").dataset.objectiveId;this.data.objectives=this.data.objectives.filter(o=>o.id!==id);return refresh();});
+    on("remove-item",b=>{this._sync();const row=b.closest(".hqr-item-row");this.data[row.dataset.list].splice(Number(row.dataset.index),1);return refresh();});
+    bindDropZones(root,"[data-item-drop]",async(event,zone)=>{
+      const list=zone.dataset.itemDrop;
+      if(list==="items"?this.claimed:this.failureClaimed){ui.notifications.warn("Locked: this part of the Quest was already paid.");return;}
       try{
-        const raw=e.dataTransfer?.getData('text/plain');
-        const payload=foundry.applications.ux.TextEditor?.implementation?.getDragEventData?.(e)??JSON.parse(raw);
-        if(payload.type!=="Item")throw new Error("Drag an Item from the directory or a Compendium.");
-        const uuid=payload.uuid??(payload.pack&&payload.id?`Compendium.${payload.pack}.Item.${payload.id}`:payload.id?`Item.${payload.id}`:null);
-        const item=uuid?await fromUuid(uuid):null;
-        if(item?.documentName!=="Item")throw new Error("Unable to resolve the dropped Item.");
-        const rows=root.querySelector('.hqr-items');
-        const existing=Array.from(rows.querySelectorAll('.hqr-item-row')).find(row=>row.querySelector('[data-field="uuid"]').value===item.uuid);
-        if(existing){const qty=existing.querySelector('[data-field="quantity"]');qty.value=String((Number(qty.value)||0)+1);}
-        else rows.append(itemRow({uuid:item.uuid,name:item.name,img:item.img,quantity:1},rows.children.length));
-      }catch(error){report(error,'Item drop failed');}
+        const item=await droppedDocument(event);
+        this._sync();
+        const existing=this.data[list].find(r=>r.uuid===item.uuid);
+        if(existing)existing.quantity+=1;else this.data[list].push({uuid:item.uuid,name:item.name,img:item.img,quantity:1});
+        await refresh();
+      }catch(error){report(error,"Item drop failed");}
     });
-    const failureDrop=root.querySelector('.hqr-failure-item-drop');
-    failureDrop?.addEventListener('dragover',e=>{e.preventDefault();failureDrop.classList.add('dragover');});
-    failureDrop?.addEventListener('dragleave',e=>{if(!failureDrop.contains(e.relatedTarget))failureDrop.classList.remove('dragover');});
-    failureDrop?.addEventListener('drop',async e=>{
-      e.preventDefault();e.stopPropagation();failureDrop.classList.remove('dragover');
-      if(this.doc?.getFlag(ID,'activeFailureTurnIn')||(this.doc?.getFlag(ID,'failurePayouts')??[]).length){ui.notifications.warn('Failure Penalties are locked.');return;}
-      try{
-        const payload=foundry.applications.ux.TextEditor?.implementation?.getDragEventData?.(e)??JSON.parse(e.dataTransfer.getData('text/plain'));
-        if(payload.type!=='Item')throw new Error('Drop an Item to confiscate.');
-        const uuid=payload.uuid??(payload.pack&&payload.id?`Compendium.${payload.pack}.Item.${payload.id}`:payload.id?`Item.${payload.id}`:null);
-        const item=uuid?await fromUuid(uuid):null;
-        if(item?.documentName!=='Item')throw new Error('Cannot resolve the Item.');
-        const list=root.querySelector('.hqr-failure-item-list');
-        const rows=[...list.querySelectorAll('.hqr-item-row')];
-        const existing=rows.find(r=>r.querySelector('[data-field="uuid"]').value===item.uuid);
-        if(existing){const quantity=existing.querySelector('[data-field="quantity"]');quantity.value=String(Number(quantity.value)+1);}
-        else list.append(itemRow({uuid:item.uuid,name:item.name,img:item.img,quantity:1},rows.length));
-      }catch(error){report(error,'Add confiscated Item failed');}
+    on("add-row",()=>{
+      this._sync();
+      const free=factions().find(f=>!this.rows.some(r=>r.factionUuid===f.uuid));
+      if(free)this.rows.push({factionUuid:free.uuid,success:0,failure:0,successId:null,failureId:null,hidden:false});
+      return refresh();
     });
-    root.querySelector('.hqr-failure-item-list')?.addEventListener('click',e=>{
-      const button=e.target.closest('[data-action="remove-item"]');if(button)button.closest('.hqr-item-row')?.remove();
+    root.querySelectorAll('[data-field="faction"]').forEach(s=>s.addEventListener("change",()=>{this._sync();void refresh();}));
+    on("remove-row",b=>{this._sync();this.rows.splice(Number(b.closest("[data-index]").dataset.index),1);return refresh();});
+    on("fix-copied",()=>{
+      this._sync();
+      const ids=copiedPenalties({...this.data,...rewardArrays(this.rows)});
+      for(const row of this.rows)if(ids.includes(row.successId)){row.success=0;row.successId=null;}
+      this.data.definitionVersion=4;return refresh();
     });
-    root.querySelectorAll('.hqr-item-row').forEach(row=>{row.querySelector('.hqr-item-name')?.setAttribute('title',row.querySelector('[data-field="uuid"]').value);});
-    root.querySelector('[data-action="save"]')?.addEventListener('click',async()=>{
-      try{
-        const data=this._collect();
-        if(!data.name.trim())throw new Error("Quest name is required.");
-        if(!data.objectives.every(x=>x.text.trim()))throw new Error("Fill or remove empty objectives.");
-        if(data.items.some(x=>!x.uuid||!x.name||!Number.isInteger(x.quantity)||x.quantity<1))throw new Error("Dropped Items must have a valid quantity.");
-        if(CURRENCIES.some(k=>data.currency[k]<0||!Number.isInteger(data.currency[k])))throw new Error("Currency amounts must be non-negative whole numbers.");
-        if(data.renownRewards.some(r=>!r.factionUuid || !Number.isInteger(r.amount)))throw new Error("Choose a Faction and an integer for every Renown reward.");
-        if(new Set(data.renownRewards.map(r=>r.factionUuid)).size!==data.renownRewards.length)throw new Error("Each Faction can appear only once in Renown rewards.");
-        if(CURRENCIES.some(k=>data.failureCurrency[k]<0||!Number.isSafeInteger(data.failureCurrency[k])))
-          throw new Error('Failure Currency Penalties must be non-negative whole numbers.');
-        if(data.failureItems.some(r=>!r.uuid||!Number.isSafeInteger(r.quantity)||r.quantity<1))
-          throw new Error('Failure Items must have valid positive quantities.');
-        if(data.failurePenalties.some(r=>!r.factionUuid || !Number.isSafeInteger(r.amount)||r.amount>=0))
-          throw new Error("Failure Penalties must be negative whole Renown values linked to Factions.");
-        if(new Set(data.failurePenalties.map(r=>r.factionUuid)).size!==data.failurePenalties.length)
-          throw new Error("A Faction can appear only once in Failure Penalties.");
-        const old=!!this.doc;
-        this.doc=await saveQuest(this.doc,data);
-        ui.notifications.info(old?"Quest saved.":"Quest created as Unavailable.");
-        const scroll=root.querySelector('.hqr-scroll')?.scrollTop??0;
-        await this.render();
-        const newScroll=this.element.querySelector('.hqr-scroll');if(newScroll)newScroll.scrollTop=scroll;
-      }catch(error){report(error,'Save Quest failed');}
-    });
-    root.querySelector('[data-action="open-journal"]')?.addEventListener('click',()=>this.doc?.sheet?.render(true));
-    root.querySelector('[data-action="manage"]')?.addEventListener('click',async()=>{
-      const {QuestManagerApp}=await import('./quest-manager-app.mjs');new QuestManagerApp().render(true);
-    });
+    on("keep-copied",()=>{this._sync();this.data.definitionVersion=4;return refresh();});
+    on("save",()=>this._runSave());
+    on("save-close",()=>this._runSave(()=>this.close()));
+    on("save-available",()=>this._runSave(async()=>{await setQuestAvailability(this.doc,"available");ui.notifications.info(`${this.doc.name} is Available. Players still do not see it.`);}));
+    on("open-journal",()=>this.doc?.sheet?.render(true));
+    on("manage",async()=>{const {QuestManagerApp}=await import("./quest-manager-app.mjs");new QuestManagerApp().render(true);});
   }
 }

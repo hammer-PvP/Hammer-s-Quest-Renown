@@ -29,7 +29,18 @@ export function ownerUsers(actor) {
 }
 export const factions = () => game.journal.filter(j=>j.getFlag(ID,"kind")==="faction").sort((a,b)=>a.name.localeCompare(b.name));
 export const quests = () => game.journal.filter(j=>j.getFlag(ID,"kind")==="quest").sort((a,b)=>a.name.localeCompare(b.name));
-export function rankFor(faction, value) {
-  const ranks = (faction?.getFlag(ID,"ranks") ?? DEFAULT_RANKS).map(r=>({name:String(r.name), min:Number(r.min)})).sort((a,b)=>a.min-b.min);
-  return ranks.filter(r=>Number(value)>=r.min).at(-1)?.name ?? ranks[0]?.name ?? "Unranked";
+/**
+ * Rank for a balance, counted outward from zero. A positive rank starts when Renown climbs to its value and a
+ * negative one when Renown falls to it: with Unfriendly at -10, everything from -9 up to Friendly is Neutral.
+ */
+export function rankAt(ranks, value) {
+  const renown = Number(value), rows = [...(ranks ?? [])].sort((a,b)=>Number(a.min)-Number(b.min));
+  const fallen = renown < 0 ? rows.find(r=>Number(r.min)<0 && Number(r.min)>=renown) : null;
+  return fallen ?? rows.filter(r=>Number(r.min)>=0 && Number(r.min)<=Math.max(renown,0)).at(-1) ?? null;
 }
+export function rankFor(faction, value) {
+  return rankAt(faction?.getFlag(ID,"ranks") ?? DEFAULT_RANKS, value)?.name ?? "Unranked";
+}
+/** World state labels. Stored values are unchanged since 0.1.x. */
+export const STATUS_LABELS=Object.freeze({unavailable:"Draft",available:"Available",inactive:"Finished"});
+export const signed=value=>Number(value)>0?`+${Number(value)}`:String(Number(value));

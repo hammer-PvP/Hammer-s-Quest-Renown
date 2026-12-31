@@ -1,5 +1,5 @@
 import {ID,assertGM,eligible,CURRENCIES} from "../constants.mjs";
-import {getFaction,reconcileAccess,getQuestParticipants} from "./documents.mjs";
+import {getFaction,reconcileAccess,getQuestParticipants,refreshQuestPage} from "./documents.mjs";
 
 export function reputationOf(actor,factionUuid) {
   return (actor?.getFlag(ID,"ledger")??[]).filter(row=>row.factionUuid===factionUuid).reduce((s,r)=>s+Number(r.delta||0),0);
@@ -144,6 +144,7 @@ export async function awardQuest(doc,options={}) {
   const payouts=[...(doc.getFlag(ID,"payouts")??[]),{...plan,completedAt:at}];
   await doc.update({[`flags.${ID}.progress`]:progress,[`flags.${ID}.groupAwards`]:groupAwards,
     [`flags.${ID}.payouts`]:payouts,[`flags.${ID}.activeTurnIn`]:new foundry.data.operators.ForcedDeletion()});
+  await refreshQuestPage(doc);
   await reconcileAccess();
   ui.notifications.info(`Quest rewards delivered to ${plan.participants.length} Character(s): ${doc.name}.`);
   return true;
@@ -181,11 +182,11 @@ export async function failQuest(doc, options={}) {
       personal:settings[r.id]?.personal!==false,group:settings[r.id]?.group!==false
     }));
     for(const row of rows){
-      if(!row.id||!getFaction(row.factionUuid)||!Number.isSafeInteger(row.amount)||row.amount>=0)
-        throw new Error("Invalid configured Failure Penalty. No status was changed.");
+      if(!row.id||!getFaction(row.factionUuid)||!Number.isSafeInteger(row.amount)||row.amount===0)
+        throw new Error("Invalid configured Failure change. No status was changed.");
     }
     if(groups.length&&!rows.some(r=>r.group))
-      throw new Error("No Group Failure Penalty is enabled. Uncheck Groups for a no-penalty failure.");
+      throw new Error("No Group failure change is enabled. Uncheck Groups for a no-penalty failure.");
     const materialEnabled=enabled&&options.applyMaterialPenalties!==false;
     const failureCurrency=materialEnabled?(doc.getFlag(ID,'failureCurrency')??{}):{};
     const failureItems=materialEnabled?(doc.getFlag(ID,'failureItems')??[]):[];

@@ -1,4 +1,4 @@
-import {ID,assertGM,factions,CURRENCIES} from "../constants.mjs";
+import {ID,STATUS_LABELS,assertGM,factions,CURRENCIES,signed} from "../constants.mjs";
 import {FailureReversalApp} from "./failure-reversal-app.mjs";
 import {SuccessReversalApp} from "./success-reversal-app.mjs";
 const {ApplicationV2,HandlebarsApplicationMixin}=foundry.applications.api;
@@ -25,14 +25,14 @@ export class QuestResultsApp extends HandlebarsApplicationMixin(ApplicationV2){
       participants:(run.participants??[]).map(id=>game.actors.get(id)?.name??id).join(", "),
       groups:(run.groups??[]).map(id=>game.actors.get(id)?.name??id).join(", ")||"None",
       renown:(run.rows??[]).map(r=>({faction:factions().find(f=>f.uuid===r.factionUuid)?.name??"Deleted Faction",
-        amount:String(r.amount),personal:r.personal,group:r.group}))}));
+        amount:signed(r.amount),personal:r.personal,group:r.group}))}));
     const reversalRows=reversals.map(run=>({at:run.at,reason:run.reason,
       characters:(run.characterIds??[]).map(id=>game.actors.get(id)?.name??id).join(", ")||"None",
       groups:(run.groupIds??[]).map(id=>game.actors.get(id)?.name??id).join(", ")||"None",
       penalties:run.compensatedPenalties??0}));
     const canUndo=Object.values(progress).some(row=>row.status==="failed")||!!doc.getFlag(ID,"activeFailureReversal");
     const currency=doc.getFlag(ID,"currency")??{};
-    return {name:doc.name,status:doc.getFlag(ID,"status"),rows,resultRows,failureRows,reversalRows,canUndo,
+    return {name:doc.name,status:STATUS_LABELS[doc.getFlag(ID,"status")]??"Draft",rows,resultRows,failureRows,reversalRows,canUndo,
       currency:CURRENCIES.filter(k=>Number(currency[k])>0).map(k=>({name:k.toUpperCase(),amount:currency[k]})),
       items:(doc.getFlag(ID,"items")??[]).map(item=>({name:item.name,quantity:item.quantity})),
       canUndoSuccess:Object.values(progress).some(row=>row.status==='completed')||!!doc.getFlag(ID,'activeSuccessReversal'),
